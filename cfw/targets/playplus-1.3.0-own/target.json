@@ -35,7 +35,8 @@
       "sources": [
         "../../src/version.c",
         "../../src/own.c",
-        "../../src/own_guest.c"
+        "../../src/own_guest.c",
+        "../../src/piste.c"
       ],
       "hooks": [
         {

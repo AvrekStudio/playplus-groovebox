@@ -1061,6 +1061,14 @@ static void pct(char *t, u32 cycles)
     *q = 0;
 }
 
+/* (0.7.0) La mise en page à 5 colonnes de 0.6.6 (ABI 7, pgi_ui : colonne claire, touches, zoom en ressort,
+ * température) n'est plus compilée : la fusion avec LOOM est gelée (28/11) et la place manque dans la caverne de code
+ * pour le mode « une piste » de View (piste.c). Le code est dans l'historique (PR #71) et la branche feat/ecran-loom.
+ * OWN_LAYOUT à 1 le remet. */
+#ifndef OWN_LAYOUT
+#define OWN_LAYOUT 0
+#endif
+#if OWN_LAYOUT
 /* ---- 0.6.6 : mise en page à 5 colonnes (ABI 7, struct pgi_ui) ---------------------------------------------------
  * Tout est dessiné par la puce de l'écran (listes d'affichage) : rien ne coûte au processeur, même l'animation du
  * zoom (BITMAP_TRANSFORM de l'image de l'invité, filtre bilinéaire). Géométrie : celle des cases de LOOM (4 + 58 k,
@@ -1266,6 +1274,8 @@ static void og_layout(struct own *s, const struct pgi_ui *u)
     og_zoom(s, u, UI_X0);
 }
 
+#endif
+
 void og_draw(struct own *s)
 {
     const struct pgi_header *h = og_pgi(s);
@@ -1273,9 +1283,13 @@ void og_draw(struct own *s)
     char t[16];
     u32 i, k;
     int boxes = 0;
+#if OWN_LAYOUT
     if (h && h->abi >= 7 && band_ok(h, (u32)h->ui) && band_ok(h, (u32)h->ui + sizeof *h->ui - 1u) && h->ui->on)
         u = h->ui;
     s->tint = u ? tint_of(u->tint) : 0xffffffu;
+#else
+    s->tint = 0xffffffu;
+#endif
     og_dma_wait(s);                             /* l'écran est à nous seuls : l'image d'abord */
     fw_eve_begin();
     put(CMD_DLSTART);
@@ -1291,11 +1305,17 @@ void og_draw(struct own *s)
         put(0x29000000u);                                               /* BITMAP_SIZE_H */
         put(DL_RGB(s->tint));                                           /* (0.6.6 : la température) */
         put(0x1f000001u);                                               /* BEGIN(BITMAPS) */
+#if OWN_LAYOUT
         put(DL_V(u ? UI_X0 : (320 - (int)OG_W) / 2, 0));
+#else
+        put(DL_V((320 - (int)OG_W) / 2, 0));
+#endif
         put(DL_END);
     }
     if (u) {                                                            /* (0.6.6) 5 colonnes : rien d'autre */
+#if OWN_LAYOUT
         og_layout(s, u);
+#endif
     } else if (h && h->abi >= 4 && band_ok(h, (u32)h->bands)) {         /* bandes de l'invité */
         /* (0.6.5) bande de droite « en cases » : bands[8] commence par l'octet 1. Alors 4 cases au fond clair
          * (étiquette bands[8 + 2c], valeur bands[9 + 2c], c = 0..3 ; vides = case réservée) et ni PIC ni le

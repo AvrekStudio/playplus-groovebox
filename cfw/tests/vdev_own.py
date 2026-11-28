@@ -126,7 +126,8 @@ def main():
     vp.inputs.button(10, 1)
     s.run_ms(800)
     check('Shift + B6 2 s (menu) : main rendue au Play+ d’origine', r('active') == 0)
-    check('table de listener et rendu d’origine remis', vp.r32(LISTENER) == 0x6007b27c and vp.r32(RENDER_CB) == 0x600ad379,
+    check('rendu d’origine remis ; contrôles : notre table View (0.7.0) devant celle de Polyend (gardée)',
+          vp.r32(LISTENER) != 0x6007b27c and vp.r32(st + 0xb0) == 0x6007b27c and vp.r32(RENDER_CB) == 0x600ad379,
           f'{vp.r32(LISTENER):#x} {vp.r32(RENDER_CB):#x}')
     check('l’application Polyend tourne de nouveau', app_calls[0] > 10, str(app_calls[0]))
     import flows

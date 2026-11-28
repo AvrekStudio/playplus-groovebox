@@ -421,6 +421,8 @@ void cfw_own_led_set(void *mgr, u32 i, const u8 *c, const u8 *c2, u32 mode)
     struct own *s = own();
     if (s && s->active)
         return;                                         /* les pads sont à nous */
+    if (piste_owns(i))
+        return;                                         /* (0.7.0) le mode « une piste » de View les tient */
     fw_pad_led_set(mgr, i, c, c2, mode);
 }
 
@@ -428,6 +430,8 @@ void cfw_own_led_blink(void *led, u32 i, u32 r, u32 g, u32 b)
 {
     struct own *s = own();
     if (s && s->active)
+        return;
+    if (piste_owns(i))
         return;
     fw_led_encode(led, i, r, g, b);
 }
@@ -698,6 +702,9 @@ static void stock_loop(void)
     u32 t_blink = fw_millis + 500, t_task = fw_millis + 5000, led = 0;
     for (;;) {
         void *app;
+        struct own *s = own();
+        if (s)
+            piste_tick(s);              /* (0.7.0) le mode « une piste » de View */
         fw_bg_services();
         fw_hw_update(fw_hw);
         fw_bg_service2(fw_bg_service2_obj);
@@ -723,6 +730,7 @@ static void give_back(struct own *s)
     fw_audio_render_cb = s->orig_render;
     *(const void *volatile *)fw_input_listener = s->orig_vt;
     s->active = 0;
+    piste_install(s);                   /* (0.7.0) View : le mode « une piste » devant les contrôles de Polyend */
     s->redraw = 1;
     stock_loop();
 }
