@@ -7,6 +7,15 @@ les plus récentes sont en bas.
 
 ## État actuel (à tenir à jour)
 
+- **28/11, 22 h 15 : changement de cap.** Trop de tâtonnements sur la fusion LOOM (chaque retouche en entraînait
+  d'autres). Décision du propriétaire : **revenir au LOOM d'origine** (charlesvestal/fm1-loom `22d9613`, jamais
+  modifié) en invité, avec la matrice de l'Atelier (map.json), et rendre l'hébergement de tous les invités le plus
+  solide possible. **Ensuite seulement** le firmware Play+ à nous, **planifié en entier avant de coder** (document de
+  conception : fonctions, pages, gestes, grille, potards, écran, moteurs ; faisabilité et coût de chaque point ;
+  feuille de route par étapes validées sur la machine). Gelé, non fusionné : le fork `AvrekStudio/avrek-loom`
+  (`main` = dernier état testé, branche `feat/ecran-loom` = travail du soir) et ici la branche `feat/ecran-loom`
+  (Avrek OS 0.6.7 : écran 320 x 240 de l'invité, zoom net). Avrek OS reste en 0.6.6 (rétrocompatible : les invités
+  à bandes s'affichent comme avant). `guest/loom/` est revenu à l'état de PR #56 (build depuis LOOM d'origine).
 - **28/11, après-midi (LOOM, fork PR #1)** : trigs rouges à 50 % ; potard 2 de Steps = DIR (FWD, RWD, PPONG, RND) ;
   chaque son d'un kit a sa séquence (début, fin, sens) ; REC court = ON / court = OFF / tenu = momentané. Format des
   projets changé (`tpat_t` 812 o, anciens projets non relus). **En attente** : validation de la maquette de l'en-tête

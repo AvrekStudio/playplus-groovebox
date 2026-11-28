@@ -89,7 +89,7 @@ def main():
         # Tout le reste du test passe par elle (les tables compilées sont remplacées à l'init).
         import json
         mp = json.load(open(os.path.join(ROOT, 'docs', 'correspondance', 'loom-8.json'), encoding='utf-8'))
-        mp['pad_colors'] = [{'pad_index': 157, 'pad_row': 7, 'pad_col': 17, 'color': '#ff0000'}]
+        mp['pad_colors'] = [{'pad_index': 150, 'pad_row': 7, 'pad_col': 10, 'color': '#ff0000'}]
         subprocess.run(['mmd', '-i', img, '::/Guests/LOOM-8'], env=env, capture_output=True)
         sd_put(img, '/Guests/LOOM-8/map.json', json.dumps(mp, ensure_ascii=False, indent=1).encode())
         s = open_device(sys.argv[1])
@@ -157,7 +157,7 @@ def main():
         h2 = vp.hook_addr(0x600b8bc0, spy('lpspi_xfer'))
         t0 = getattr(vp, 'edma_transfers', 0)
         for k in range(12):                               # de quoi redessiner : potards, dans les deux sens
-            s.knob(1, -1 if k % 2 else 1, after_ms=120)   # (DIR : finit sur FWD)
+            s.knob(1, 1 if k % 2 else -1, after_ms=120)
         check('aucun accès à l’écran pendant un envoi eDMA', not bad, str(sorted(set(bad)))[:200])
         check('… pendant que l’image change (envois eDMA)', getattr(vp, 'edma_transfers', 0) - t0 > 5,
               str(getattr(vp, 'edma_transfers', 0) - t0))
@@ -168,13 +168,10 @@ def main():
         vp.eve.max_log = 200000
         s.run_ms(400)
         txt = texts(vp)
-        check('matrice lue sur la carte (map_state « SD »)', bytes(vp.mu.mem_read(app_render_addr('map_state'), 2)) == b'SD',
-              repr(bytes(vp.mu.mem_read(app_render_addr('map_state'), 4))))
-        check('5 colonnes (0.6.6) : VOL et BPM dans la colonne claire, sans bandes ni charge CPU',
-              'VOL' in txt and 'BPM' in txt and 'PIC' not in txt and 'CPU' not in txt and 'Pot1' not in txt,
-              str(sorted(set(txt)))[:300])
-        check('couleur de pad de map.json (r7 c17, pad libre de la matrice : rouge faible)',
-              led(vp, 157)[0] > 0 and led(vp, 157)[1:] == (0, 0), str(led(vp, 157)))
+        check('bandes latérales (charge CPU)', 'CPU' in txt, str(sorted(set(txt)))[:300])
+        check('matrice lue sur la carte (bande « MAP SD »)', 'MAP' in txt and 'SD' in txt, str(sorted(set(txt)))[:300])
+        check('couleur de pad de map.json (r7 c10 : rouge faible)', led(vp, 150)[0] > 0 and led(vp, 150)[1:] == (0, 0),
+              str(led(vp, 150)))
         # un appel audio du Play+ (128 trames) = un rendu LOOM de 128 trames (0.6.1) : avant, un rendu de
         # 256 trames tous les deux appels, soit un bloc entier de travail dans une fenêtre de 2,9 ms
         # (craquements sur la machine, PIC 140 %). app_render repéré dans loom.elf (même construction).
@@ -206,11 +203,11 @@ def main():
 
         # grille éclatée : rangées 0 à 3 = les 64 pas (mesure r = rangée r), clavier = notes même sur Steps
         peak = 0
-        vp.inputs.pad(7, 0, 0)                            # blanche 1 (C2) sur Steps : une note, pas un pas
+        vp.inputs.pad(5, 0, 0)                            # blanche 1 sur Steps : une note, pas un pas
         for _ in range(20):
             s.run_ms(13)
             peak = max(peak, out_peak(vp))
-        vp.inputs.pad(7, 0, 1)
+        vp.inputs.pad(5, 0, 1)
         s.run_ms(300)
         check('Steps : le clavier joue une note (son)', peak > 500, str(peak))
         check('Steps : le clavier ne pose pas de pas (pad du pas 1 sans trig)', led(vp, 0)[0] < 0x80, str(led(vp, 0)))
@@ -219,16 +216,11 @@ def main():
         s.pad(2, 3)                                       # rangée 2 = mesure 3 : pas 36
         s.run_ms(300)
         s.vp.eve.screenshot(os.path.join(d, 'own_loom_grille.png'), 2)
-        # (28/11) l'écran suit la grille : un pas posé à la rangée 2 montre sa page 3 (ui.bar = 2). ui.bar est à
-        # ui + 242 : mesuré avec -DAVREK_PROBE (grid.c du fork, taille de avrek_probe_bar - 1 dans plat_playplus.o).
-        bar = vp.mu.mem_read(app_render_addr('ui') + 242, 1)[0]
-        check('écran : la page (1 à 4) du dernier pas posé à la grille (rangée 2 : page 3)', bar == 2, str(bar))
-        check('pads du haut : trigs posés (rouge à 50 % : pas 1, 5, 9, 13, 36)',
-              all(led(vp, p) == (0x80, 0, 0) for p in (0, 4, 8, 12, 43)),
+        check('pads du haut : trigs posés (LED vive à la couleur de la piste : pas 1, 5, 9, 13, 36)',
+              all(max(led(vp, p)) >= 0xf0 and led(vp, p) == led(vp, 0) for p in (0, 4, 8, 12, 43)),
               str([led(vp, p) for p in (0, 4, 8, 12, 43)]))
-        check('pas vides de la séquence : blanc faible ; trigs rouges',
-              led(vp, 40)[0] == led(vp, 40)[1] == led(vp, 40)[2] and 0 < led(vp, 40)[0] < 0x40 and
-              led(vp, 0) == (0x80, 0, 0), '%s %s' % (led(vp, 40), led(vp, 0)))
+        check('pad de la mesure 3 : mesure 3 affichée (pas vides de la rangée 2 en bleu)',
+              led(vp, 40)[2] > 0 and led(vp, 0 + 1)[2] < led(vp, 40)[2], '%s %s' % (led(vp, 40), led(vp, 1)))
         s.pad(2, 3)                                       # même pad : trig retiré
         s.run_ms(300)
         check('même pad tapé : trig retiré', led(vp, 43)[0] < 0x80, str(led(vp, 43)))
@@ -241,220 +233,35 @@ def main():
             s.run_ms(13)
             peak = max(peak, out_peak(vp))
             heads |= {p for p in range(16) if led(vp, p) == (255, 255, 255)}
-            keys.add(tuple(led(vp, 140 + i) for i in range(16)))
+            keys.add(tuple(led(vp, 100 + i) for i in range(16)))
         check('PLAY : LOOM-8 joue les trigs (son en sortie)', peak > 1000, str(peak))
         check('tête de lecture en blanc sur les pads, qui avance', len(heads) >= 4, str(sorted(heads)))
-        check('Steps : blanches (dernière rangée) fixes, sans tête de lecture', len(keys) == 1, '%d états' % len(keys))
+        check('Steps : blanches (rangée 5) fixes, sans tête de lecture', len(keys) == 1, '%d états' % len(keys))
         s.tap(7)                                          # PLAY : arrêt
-        # layout du propriétaire (27/11, Atelier Play+) : piano C2 sur les rangées 4 à 7, source des pas façon OP-Z,
-        # OCT au relâché, OCT tenu + pas = début / fin de la séquence, Shift + OCT = rotation. On lit les pas dans
-        # pats (patterns_t : pat[NSEQT][NPATT] de tpat_t, 812 o depuis Avrek LOOM ; step_t 12 o : note[4], vel, len ; tpat_t len
-        # +768, lstart +774, lend +775), T3 (synthé), pattern 1.
-        sym = {}
-        elf = os.path.join(ROOT, 'guest', 'loom', 'build', 'loom.elf')
-        for line in subprocess.run(['llvm-nm', elf], capture_output=True, text=True).stdout.split('\n'):
-            p_ = line.split()
-            if len(p_) == 3:
-                sym[p_[2]] = int(p_[0], 16)
-        tp = sym['pats'] + (2 * 8 + 0) * 812
-        note = lambda i: vp.mu.mem_read(tp + 12 * i, 1)[0]          # noqa: E731
-        slen = lambda i: vp.mu.mem_read(tp + 12 * i + 5, 1)[0]      # noqa: E731
-        s.pad(2, 16, after_ms=300)                        # pad ALGO 3 : T3
-        s.tap(9, after_ms=300)                            # SEQ : Steps
-        for kb, step in (((7, 0), 0), ((6, 1), 1), ((7, 15), 2), ((6, 0), 3), ((5, 3), 12)):
-            s.pad(*kb, after_ms=150)                      # une note du clavier...
-            s.pad(0, step, after_ms=200)                  # ... puis un pas vide : il la pose
-        check('clavier : C2 (r7 c0) = 36, C#2 (r6 c1) = 37, D4 (r7 c15) = 62, r6 c0 et rangée 5 sans note',
-              [note(i) for i in (0, 1, 2, 3, 12)] == [36, 37, 62, 62, 62], str([note(i) for i in (0, 1, 2, 3, 12)]))
-        check('rangées 4 et 5 éteintes, clavier : blanches jaunes, noires rouges',
-              all(led(vp, 80 + i) == (0, 0, 0) and led(vp, 100 + i) == (0, 0, 0) for i in range(16)) and
-              led(vp, 141)[1] > led(vp, 141)[2] and led(vp, 121)[0] > led(vp, 121)[1],
-              '%s %s %s' % (led(vp, 80), led(vp, 141), led(vp, 121)))
-        s.pad(0, 19, after_ms=200)                        # OCT+ tapé : octave au relâché
-        s.pad(7, 0, after_ms=150)
-        s.pad(0, 4, after_ms=200)
-        s.pad(0, 18, after_ms=200)                        # OCT- : retour
-        s.pad(7, 0, after_ms=150)
-        s.pad(0, 5, after_ms=200)
-        check('OCT+ puis OCT- : octave du clavier (48, puis 36)', (note(4), note(5)) == (48, 36), str((note(4), note(5))))
-        vp.inputs.pad(0, 0, 0)                            # pas 1 tenu + pas 20 (mesure 2) : longueur jusqu'au pas 20
-        s.run_ms(200)
-        s.pad(1, 3, after_ms=200)
-        vp.inputs.pad(0, 0, 1)
-        s.run_ms(300)
-        check('pas tenu + pas d\'une autre mesure : longueur (20 pas = code 68), pas gardé',
-              slen(0) == 68 and note(0) == 36, 'len %d note %d' % (slen(0), note(0)))
-        vp.inputs.pad(0, 0, 0)                            # tenu 2 s : la source
-        s.run_ms(2300)
-        vp.inputs.pad(0, 0, 1)
-        blinks = set()
-        for _ in range(14):
-            s.run_ms(50)
-            blinks.add(led(vp, 0))
-        check('tenu 2 s : pas gardé, et il clignote (la source)', note(0) == 36 and len(blinks) >= 2, str(blinks))
-        s.pad(0, 8, after_ms=300)                         # pas vide : une copie de la source
-        check('pas vide après la copie : la source (note 36, longueur 68)', (note(8), slen(8)) == (36, 68),
-              str((note(8), slen(8))))
-        s.pad(7, 2, after_ms=150)                         # une note jouée (E2 = 40) : nouvelle source
-        s.pad(0, 9, after_ms=300)
-        check('note jouée : elle remplace la source (40, longueur par défaut)', (note(9), slen(9)) == (40, 0),
-              str((note(9), slen(9))))
-        vp.inputs.pad(0, 9, 0)                            # pas tenu + clavier : sa note (G2 = 43)
-        s.run_ms(200)
-        s.pad(7, 4, after_ms=200)
-        vp.inputs.pad(0, 9, 1)
-        s.run_ms(300)
-        check('pas tenu + clavier : la note du pas change (43), le pas reste', note(9) == 43, str(note(9)))
-        vp.inputs.pad(0, 18, 0)                           # OCT- tenu + pas 3 : début de la séquence
-        s.run_ms(150)
-        s.pad(0, 2, after_ms=150)
-        vp.inputs.pad(0, 18, 1)
-        s.run_ms(150)
-        vp.inputs.pad(0, 19, 0)                           # OCT+ tenu + pas 32 : fin
-        s.run_ms(150)
-        s.pad(1, 15, after_ms=150)
-        vp.inputs.pad(0, 19, 1)
-        s.run_ms(400)
-        ls, le, ln = (vp.mu.mem_read(tp + o, 1)[0] for o in (774, 775, 768))
-        check('OCT tenu + pas : début 3, fin 32 (pas avant le début éteints)',
-              ls == 2 and (le == 32 or (le == 0 and ln == 32)) and led(vp, 0) == (0, 0, 0) and led(vp, 1) == (0, 0, 0),
-              'lstart %d lend %d len %d led %s' % (ls, le, ln, led(vp, 0)))
-        s.pad(7, 0, after_ms=150)
-        s.pad(0, 10, after_ms=200)
-        check('OCT tenu pour la séquence : l\'octave ne change pas (36)', note(10) == 36, str(note(10)))
-        n9 = note(9)
-        vp.inputs.button(10, 0)                           # Shift + OCT+ : rotation d'un pas vers la droite
-        s.run_ms(80)
-        s.pad(0, 19, after_ms=200)
-        vp.inputs.button(10, 1)
-        s.run_ms(200)
-        check('Shift + OCT+ : rotation à droite (le pas 10 passe en 11)', note(10) == n9, '%d -> %d' % (n9, note(10)))
-        s.vp.eve.screenshot(os.path.join(d, 'own_loom_layout.png'), 2)
-        # (28/11) DIR (FWD, RWD, PPONG, RND) au potard 2 de Steps ; chaque son d'un kit sa séquence ; REC court / tenu.
-        # seq_t (seq.h, offsets mesurés avec clang) : rec +32, t[] +112, seq_trk_t 372 o : pos +0, kpos +358 ;
-        # tpat_t : dir +776, kst +777, ken +788, kdir +799
-        sq = sym['seq']
-        tpos = lambda t: vp.mu.mem_read(sq + 112 + 372 * t, 1)[0]               # noqa: E731
-        kpos = lambda t, k: vp.mu.mem_read(sq + 112 + 372 * t + 358 + k, 1)[0]  # noqa: E731
-
-        def track(t, ms=2400, f=tpos):
-            out = []
-            for _ in range(ms // 25):
-                s.run_ms(25)
-                v = f(t)
-                if not out or out[-1] != v:
-                    out.append(v)
-            return out
-        s.knob(1, 1, after_ms=300)                        # DIR : RWD
-        dir3 = vp.mu.mem_read(tp + 776, 1)[0]
-        s.tap(7, after_ms=100)                            # PLAY
-        rw = track(2)
-        s.tap(7, after_ms=300)
-        down = sum(1 for x, y in zip(rw, rw[1:]) if y == x - 1)
-        check('DIR RWD : la tête recule (début 3, fin 32)', dir3 == 1 and down >= 8 and all(2 <= x < 32 for x in rw),
-              'dir %d %s' % (dir3, rw[:24]))
-        s.knob(1, 1, after_ms=300)                        # PPONG
-        s.tap(7, after_ms=100)
-        pp = track(2, 6000)
-        s.tap(7, after_ms=300)
-        up = sum(1 for x, y in zip(pp, pp[1:]) if y == x + 1)
-        dn = sum(1 for x, y in zip(pp, pp[1:]) if y == x - 1)
-        check('DIR PPONG : aller puis retour', vp.mu.mem_read(tp + 776, 1)[0] == 2 and up >= 8 and dn >= 8,
-              str(pp[:40]))
-        s.knob(1, -2, after_ms=300)                       # (FWD pour la suite)
-        # (28/11, 15 h ; ordre de 17 h) Steps : 12 cases aux potards (index 0-3, 5-8, 10-13 ; colonne 5 globale) :
-        # (disposition de 19 h 53) CHANCE 3, LEN 5, PITCH 6, ENGINE 7, SRC 8, NOTE 10, VEL 11, COND 12, GROOVE 13. step_t : note +0,
-        # len +5, cond +9 ; proj (mesuré avec -DAVREK_PROBE, grid.c du fork) : trk[t].par à +58 + 336 t (TP_ENGINE = 0),
-        # tempo_x10 à +20
-        st10 = lambda o: vp.mu.mem_read(tp + 12 * 10 + o, 1)[0]                 # noqa: E731
-        pj = app_render_addr('proj')
-        n10, l10, l12 = st10(0), st10(5), vp.mu.mem_read(tp + 12 * 12 + 5, 1)[0]
-        s.knob(10, 2, after_ms=300)                       # NOTE : tous les trigs, +2 demi-tons
-        s.knob(3, -10, after_ms=300)                      # CHANCE : 90 %
-        check('NOTE et CHANCE sans pas tenu : tous les trigs (+2 demi-tons, 90 %)',
-              st10(0) == n10 + 2 and st10(9) == 90,
-              '%d -> %d, %d' % (n10, st10(0), st10(9)))
-        vp.inputs.pad(0, 10, 0)                           # pas 11 tenu + LEN : ce pas seul
-        s.run_ms(150)
-        s.knob(5, 4, after_ms=200)                        # (LEN)
-        vp.inputs.pad(0, 10, 1)
-        s.run_ms(300)
-        check('pas tenu + LEN : sa longueur seule, le pas reste', st10(5) == l10 + 4 and st10(0) == n10 + 2 and
-              vp.mu.mem_read(tp + 12 * 12 + 5, 1)[0] == l12, '%d -> %d' % (l10, st10(5)))
-        s.knob(3, 10, after_ms=200)
-        s.knob(10, -2, after_ms=200)
-        e3 = vp.mu.mem_read(pj + 58 + 336 * 2, 1)[0]
-        s.knob(7, 1, after_ms=500)                        # ENGINE : sample (SYNTH, SAMPLE, DRUM)
-        e3s = vp.mu.mem_read(pj + 58 + 336 * 2, 1)[0]
-        s.knob(7, -1, after_ms=500)                       # et synthé de nouveau
-        check('ENGINE : sample puis le synthé d\'avant', e3s == 6 and vp.mu.mem_read(pj + 58 + 336 * 2, 1)[0] == e3,
-              '%d %d %d' % (e3, e3s, vp.mu.mem_read(pj + 58 + 336 * 2, 1)[0]))
-        ui_ = sym['pp_ui']                                 # pgi_ui : on +0, play, rec, vol, tint +4, zoom +5, zx..zh +6
-        s.knob(11, 1, after_ms=60)                        # VEL : sa case grandit (zoom), puis revient
-        z1 = bytes(vp.mu.mem_read(ui_, 10))
-        s.knob(11, -1, after_ms=900)
-        z2 = vp.mu.mem_read(ui_ + 5, 1)[0]
-        check('zoom : la case tournée (VEL, rangée 3 colonne 2) grandit puis revient',
-              z1[0] == 1 and z1[5] == 1 and z1[6:10] == bytes([62, 154, 54, 52]) and z2 == 0, '%s %d' % (z1.hex(), z2))
-        check('température neutre par défaut (10)', z1[4] == 10, str(z1[4]))
-        t0 = vp.mu.mem_read(pj + 20, 2)
-        s.knob(9, 3, after_ms=300)                        # le tempo sous le master
-        t1 = vp.mu.mem_read(pj + 20, 2)
-        s.knob(9, -3, after_ms=300)
-        check('potard 10 (sous le master) : le tempo', int.from_bytes(t1, 'little') > int.from_bytes(t0, 'little'),
-              '%d -> %d' % (int.from_bytes(t0, 'little'), int.from_bytes(t1, 'little')))
-        s.vp.eve.screenshot(os.path.join(d, 'own_loom_steps12.png'), 2)
-        tk1 = sym['pats']                                  # T1 (kit) : GROOVE à la place d'OCTAVE (potard 4)
-        s.pad(0, 16, after_ms=300)
-        g0 = vp.mu.mem_read(tk1 + 770, 1)[0]
-        s.knob(13, 5, after_ms=300)
-        g1 = vp.mu.mem_read(tk1 + 770, 1)[0]
-        s.knob(13, -5, after_ms=300)
-        check('kit : GROOVE au potard 14 (rangée 3, colonne 4)', g1 == (g0 + 5) & 0xff, '%d -> %d' % (g0, g1))
-        s.vp.eve.screenshot(os.path.join(d, 'own_loom_steps12_kit.png'), 2)
-        s.pad(2, 16, after_ms=300)                        # (T3 de nouveau)
-        tk = sym['pats'] + (0 * 8 + 0) * 812               # T1 (kit), pattern 1
-        s.pad(0, 16, after_ms=300)
-        s.tap(9, after_ms=300)
-        s.pad(7, 1, after_ms=200)                         # son 2 : sa séquence, pas 5 à 8
-        vp.inputs.pad(0, 18, 0)
-        s.run_ms(120)
-        s.pad(0, 4, after_ms=120)
-        vp.inputs.pad(0, 18, 1)
-        s.run_ms(120)
-        vp.inputs.pad(0, 19, 0)
-        s.run_ms(120)
-        s.pad(0, 7, after_ms=120)
-        vp.inputs.pad(0, 19, 1)
-        s.run_ms(200)
-        kst, ken = vp.mu.mem_read(tk + 777 + 1, 1)[0], vp.mu.mem_read(tk + 788 + 1, 1)[0]
-        s.tap(7, after_ms=100)
-        k2 = track(0, 2400, lambda t: kpos(t, 1))
-        mp = track(0, 2400)
-        s.tap(7, after_ms=300)
-        check('kit : le son 2 a sa séquence (5 à 8), la piste garde la sienne',
-              (kst, ken) == (5, 8) and set(k2) <= {4, 5, 6, 7} and len(set(k2)) == 4 and max(mp) > 7,
-              'kst %d ken %d son2 %s piste %s' % (kst, ken, k2[:12], mp[:12]))
-        rec = lambda: vp.mu.mem_read(sq + 32, 1)[0]       # noqa: E731
-        s.tap(7, after_ms=300)                            # PLAY
-        s.tap(8, hold_ms=60, after_ms=300)                # REC court : ON
-        r1 = rec()
-        s.tap(8, hold_ms=60, after_ms=300)                # REC court : OFF
-        r2 = rec()
-        vp.inputs.button(8, 0)                            # REC tenu : ON jusqu'au relâché
-        s.run_ms(900)
-        r3 = rec()
-        vp.inputs.button(8, 1)
-        s.run_ms(300)
-        r4 = rec()
-        s.tap(7, after_ms=300)
-        check('REC : court = ON, court = OFF, tenu = ON jusqu\'au relâché', (r1, r2, r3, r4) == (1, 0, 1, 0),
-              str((r1, r2, r3, r4)))
+        # rangée 6 (colonnes 0 à 8) = SCALE de la page Bar, sur une piste synthé seulement
+        check('hors Bar : pads SCALE éteints', all(led(vp, 120 + i) == (0, 0, 0) for i in range(9)),
+              str([led(vp, 120 + i) for i in range(9)]))
+        lit = False
+        for tr in range(1, 8):                            # pads ALGO 2 à 8 : une piste synthé, puis SEQ, SELECT + = Bar
+            s.pad(tr, 16, after_ms=200)
+            s.tap(9, after_ms=200)
+            s.tap(3, after_ms=300)
+            if any(led(vp, 120 + i) != (0, 0, 0) for i in range(9)):
+                lit = True
+                break
+        check('Bar, piste synthé : pads SCALE allumés', lit, str([led(vp, 120 + i) for i in range(9)]))
+        s.pad(6, 3, after_ms=400)                         # 4e pad SCALE : 4 doubles-croches par pas
+        s.vp.eve.screenshot(os.path.join(d, 'own_loom_scale.png'), 2)
+        check('pad SCALE 4 : valeur en blanc, les autres en vert',
+              led(vp, 123) == (255, 255, 255) and led(vp, 120)[1] > 0 and led(vp, 120)[0] == 0,
+              '%s %s' % (led(vp, 123), led(vp, 120)))
+        s.pad(6, 0, after_ms=400)                         # retour à 1
+        check('pad SCALE 1 : valeur changée', led(vp, 120) == (255, 255, 255) and led(vp, 123)[0] == 0,
+              '%s %s' % (led(vp, 120), led(vp, 123)))
         s.tap(9, after_ms=300)                            # SEQ : Steps
         vp.eve.cmd_log.clear()
         s.run_ms(400)
-        check('bande de droite en cases : pas de dernier bouton (B9) ni de PIC', 'B9 ^' not in texts(vp) and
-              'BPM' in texts(vp), str(sorted(set(texts(vp))))[:200])
+        check('dernier bouton affiché (B9 relâché)', 'B9 ^' in texts(vp), str(sorted(set(texts(vp))))[:200])
         pend = [vp.r32(st + O['pend'] + 4 * i) for i in range(8)]
         check('image envoyée par tranches : plus de rangée en attente', not any(pend), str([hex(x) for x in pend]))
         # LOOM non modifié : accélération coupée et encodeur = ALGORITHM dans une liste SEL, par notre couche
@@ -490,112 +297,6 @@ def main():
               and cstr(vp, lst + 8 + sel1 * 32 + 4, 24) == val1)
         s.tap(5, after_ms=400)                            # SEL : fermer
         check('liste fermée : pads ALGO rallumés', led(vp, 16) != (0, 0, 0), str(led(vp, 16)))
-        # kit (T1) : le séquenceur ne montre que le dernier son joué ; clavier : sons séquencés en rouge (27/11)
-        s.pad(0, 16, after_ms=300)                        # pad ALGO 1 : T1 (kit)
-        s.tap(9, after_ms=300)                            # SEQ : Steps
-        s.pad(7, 0, after_ms=200)                         # son 1 (1re blanche)
-        s.pad(0, 5, after_ms=300)                         # pas 6 (vide : 3, 7, 11, 15 ont les trigs tournés) : le son 1
-        on1, k1, k6 = led(vp, 5), led(vp, 140), led(vp, 145)
-        s.pad(7, 1, after_ms=300)                         # son 2 joué : le pas du son 1 n'est plus montré
-        off2 = led(vp, 5)
-        check('kit : pas du son joué en rouge, celui d\'un autre son en blanc faible',
-              on1 == (0x80, 0, 0) and off2[0] == off2[1] == off2[2] < 0x40, '%s %s' % (on1, off2))
-        check('kit : touche d\'un son séquencé en rouge, d\'un son sans pas en jaune',
-              k1[0] > 0 and k1[1:] == (0, 0) and k6[1] > 0, '%s %s' % (k1, k6))
-        check('kit : une rangée de 11 pads (un par son), le reste du clavier éteint',
-              all(led(vp, 140 + i) != (0, 0, 0) for i in range(11)) and
-              all(led(vp, 140 + i) == (0, 0, 0) for i in range(11, 16)) and
-              all(led(vp, 120 + i) == (0, 0, 0) for i in range(16)),
-              str([led(vp, 140 + i) for i in range(16)])[:200])
-        s.pad(7, 0, after_ms=200)
-        s.pad(0, 5, after_ms=300)                         # (pas 6 retiré)
-        # projets (27/11) : 16 sur la carte, Shift + B2 ouvre la liste, DELETE PROJECT
-        img = os.path.join(work_dir(), 'sd.img')
-        env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
-
-        def obj(o):
-            n = ('o%03d.bin' if o >= 100 else 'o%02d.bin') % o
-            r = subprocess.run(['mtype', '-i', img, '::/Guests/LOOM-8/' + n], env=env, capture_output=True)
-            return r.stdout if r.returncode == 0 else None
-
-        def obj_named(n):
-            r_ = subprocess.run(['mtype', '-i', img, '::/Guests/LOOM-8/' + n], env=env, capture_output=True)
-            return r_.stdout if r_.returncode == 0 else None
-
-        def shift_b2():
-            vp.inputs.button(10, 0)
-            s.run_ms(60)
-            s.tap(2, after_ms=600)
-            vp.inputs.button(10, 1)
-            s.run_ms(200)
-
-        def rows():
-            return [cstr(vp, vp.r32(lst + 8 + i * 32), 24) for i in range(vp.mu.mem_read(lst + 1, 1)[0])]
-        s.tap(4, after_ms=1500)                           # B4 = SAVE : enregistré tout de suite
-        saved = [k for k in range(16) if obj(2 + 7 * k)]
-        check('SAVE : le projet est sur la carte (/Guests/LOOM-8/oNN.bin)', len(saved) >= 1, str(saved))
-        shift_b2()
-        rw = rows()
-        check('Shift + B2 : la liste des projets (PROJ 1 à PROJ 16, DELETE PROJECT)',
-              vp.mu.mem_read(lst, 1)[0] == 1 and any(x.startswith('PROJ 16') for x in rw) and 'DELETE PROJECT' in rw,
-              str(rw)[:300])
-        s.vp.eve.screenshot(os.path.join(d, 'own_loom_projets.png'), 2)
-        if saved and 'DELETE PROJECT' in rw:
-            tgt = rw.index('DELETE PROJECT')
-            for _ in range(70):                           # B3 = SELECT + : jusqu'à DELETE PROJECT
-                if vp.mu.mem_read(lst + 2, 1)[0] == tgt:
-                    break
-                s.tap(3, after_ms=120)
-            s.turn(saved[0], after_ms=300)                # le slot enregistré
-            s.tap(5, after_ms=500)                        # SEL : « DELETE PROJ n? »
-            s.tap(5, after_ms=1200)                       # SEL : oui
-            check('DELETE PROJECT : les objets du projet effacés de la carte', not obj(2 + 7 * saved[0]),
-                  'sel %d / %d, o%02d : %r' % (vp.mu.mem_read(lst + 2, 1)[0], tgt, 2 + 7 * saved[0], obj(2 + 7 * saved[0])))
-        if vp.mu.mem_read(lst, 1)[0]:
-            shift_b2()                                    # (refermée)
-        # « system » (28/11) : intensité des pads, luminosité de l'écran, gardées dans /Guests/LOOM-8/sys.bin
-        shift_b2()
-        rw = rows()
-        check('menu projets / système : « system » en bas, PAD LIGHT, SCREEN BRIGHTNESS, COLOR TEMP',
-              rw[-4:] == ['system', 'PAD LIGHT', 'SCREEN BRIGHTNESS', 'COLOR TEMP'], str(rw[-5:]))
-
-        def goto(name):
-            tgt = rw.index(name)
-            for _ in range(70):
-                if vp.mu.mem_read(lst + 2, 1)[0] == tgt:
-                    break
-                s.tap(3, after_ms=100)
-        before = led(vp, 140)
-        goto('PAD LIGHT')
-        for _ in range(10):                               # 100 % -> 50 %, cran par cran
-            s.turn(-1, after_ms=120)
-        after = led(vp, 140)
-        goto('SCREEN BRIGHTNESS')
-        for _ in range(4):                                # 100 % -> 80 %
-            s.turn(-1, after_ms=120)
-        s.run_ms(300)
-        duty = vp.eve.reg('PWM_DUTY') & 0xff
-        sysb = obj_named('sys.bin')
-        check('PAD LIGHT 50 % : les pads deux fois moins forts', before[0] > 0 and abs(after[0] - before[0] // 2) <= 2,
-              '%s -> %s' % (before, after))
-        check('SCREEN BRIGHTNESS 80 % : REG_PWM_DUTY = 102', duty == 102, str(duty))
-        check('réglages gardés sur la carte (sys.bin : S, 50, 80)', sysb is not None and sysb[:3] == b'S\x32\x50',
-              repr(sysb))
-        goto('COLOR TEMP')
-        for _ in range(4):                                # neutre -> WARM 4
-            s.turn(-1, after_ms=120)
-        s.run_ms(300)
-        tint = vp.mu.mem_read(sym['pp_ui'] + 4, 1)[0]
-        sysb = obj_named('sys.bin')
-        check('COLOR TEMP WARM 4 : pgi_ui.tint 6, gardé dans sys.bin', tint == 6 and sysb is not None and sysb[3:4] == b'\x07',
-              '%d %r' % (tint, sysb))
-        for _ in range(4):                                # (neutre pour la suite)
-            s.turn(1, after_ms=120)
-        goto('PAD LIGHT')
-        for _ in range(10):                               # (100 % pour la suite)
-            s.turn(1, after_ms=120)
-        shift_b2()
-        check('Shift + B2 encore : liste fermée', vp.mu.mem_read(lst, 1)[0] == 0)
         # Charge CPU : pas vérifiée ici. Au Play+ virtuel, CYCCNT n'avance quasiment pas pendant le rendu
         # appelé par l'interruption audio injectée, même en mode exact (≈ 76 cycles par bloc) : seule la
         # vraie machine donne la charge.
