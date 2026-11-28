@@ -7,6 +7,13 @@ les plus récentes sont en bas.
 
 ## État actuel (à tenir à jour)
 
+- **29/11, nuit : Avrek OS 0.7.0, mode « une piste » de View dans le Play+ d'origine** (`cfw/src/piste.c`, demande du
+  28/11 23 h 51, pistes sample seulement). View alterne entre la grille de Polyend et : rangées 1-4 = les 64 pas de
+  la piste choisie, 5-6 éteintes, 7-8 clavier (blanches C3..D5 en bas, noires au-dessus), colonne 20 = choix de la
+  piste ; un pas modèle (work step) par piste. Fait en passant nos pads au code de Polyend (page mise à la rangée,
+  potard Note pour le clavier, Select le temps d'un cran de Track Length). `vdev_own_view` 12/12. **Pas encore sur la
+  machine.** La mise en page 5 colonnes de 0.6.6 n'est plus compilée (place dans la caverne ; `OWN_LAYOUT`).
+  Étude Digitakt : **un paramètre non verrouillé d'un pas sample joue la valeur du work step** (mesuré, probe_steps3).
 - **28/11, 22 h 15 : changement de cap.** Trop de tâtonnements sur la fusion LOOM (chaque retouche en entraînait
   d'autres). Décision du propriétaire : **revenir au LOOM d'origine** (charlesvestal/fm1-loom `22d9613`, jamais
   modifié) en invité, avec la matrice de l'Atelier (map.json), et rendre l'hébergement de tous les invités le plus
@@ -1271,4 +1278,11 @@ Retours du propriétaire après essai des 9 firmwares :
   **Pas de variable statique dans l'hôte** (lien refusé) : l'état du zoom est dans `struct own`. À vérifier sur la
   machine : alignement des touches du bas sur les boutons, liseré du zoom (au virtuel, seuls les bords haut et gauche
   se voient), polices ROM 26 / 28 de la colonne claire.
+- **29/11, nuit : mode « une piste » de View (0.7.0).** Relevés au virtuel (`probe_steps3..5.py`, cible base) : page
+  affichée app+0x2448 (0..3) ; groupe audio / MIDI app+0xe8 ; tête de lecture de la piste t : pattern joué + 0x24 +
+  t x 0xbb4 ; potard Note : 1 cran = 1 demi-ton ; Track Length s'applique aux pistes choisies par la colonne Select
+  (un appui choisit, un autre rend) ; un paramètre non verrouillé (bit à 0 du masque +38) joue la valeur du work step
+  (*(app+0xe0)) : le cas favorable pour le modèle Digitakt (reste : un pas modèle par piste, et poser sans verrous).
+  Piège du vérificateur : il refuse des littéraux comme 0x060606, 0x080c20, 0x61600 (pris pour des adresses) ;
+  prendre une autre valeur. La caverne de code (16 Ko) est pleine : la mise en page 5 colonnes de 0.6.6 sort.
 

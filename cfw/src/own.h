@@ -96,6 +96,18 @@ struct own {
     s32 zk, zv;
     u32 zt;
     u32 tint;                           /* multiplicateur RGB de la température de l'image en cours (0 : neutre) */
+    /* 0.7.0 : Play+ d'origine, le mode « une piste » de View (piste.c) */
+    u8 pv_on;                           /* 1 : le mode est à l'écran (pistes sample seulement) */
+    u8 pv_trk;                          /* la piste choisie, 0..7 */
+    u8 pv_shift;                        /* Shift tenu (Shift + View reste à Polyend : Master FX) */
+    u8 pv_view;                         /* l'appui sur View en cours est à nous (son relâché aussi) */
+    u8 pv_wsok;                         /* bit t : pv_ws[t] tient le pas modèle de la piste t */
+    u8 pv_page[64];                     /* la page posée au moment de l'appui, pour chaque pas tenu (son relâché) */
+    u32 pv_held[2];                     /* pas tenus (bit s de pv_held[s / 32]) */
+    u32 pv_keys;                        /* touches du clavier tenues (bit = rangée 6 ou 7 x 16 + colonne) */
+    u32 pv_led[160];                    /* couleur écrite pour chaque pad (0x1000000 | rgb ; 0 = à écrire) */
+    u8 pv_ws[8][40];                    /* le pas modèle (work step) de chaque piste, octets 4..43 */
+    u32 pv_ms;                          /* dernière mise à jour des LED */
 };
 
 /* Menu d'allumage : n invités (*.pgi de /Guests), puis « Boucle de test », puis « Play+ d'origine ». */
@@ -130,4 +142,9 @@ void og_unload(struct own *s);         /* boucle : arrête l'invité (son, image
 void og_dma_wait(struct own *s);        /* attend la fin de l'envoi d'image (avant un autre accès à l'écran) */            /* boucle : envoie une tranche des rangées modifiées */
 void og_audio(struct own *s, s16 *l, s16 *r);   /* sous interruption */
 void og_draw(struct own *s);            /* compose et envoie l'image (invité + bandes) */
+/* piste.c (0.7.0) : le mode « une piste » de View, dans le Play+ d'origine */
+void piste_install(struct own *s);
+void piste_tick(struct own *s);
+int piste_owns(u32 i);
+
 #endif

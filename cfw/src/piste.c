@@ -1,0 +1,285 @@
+/* Play+ d'origine, mode « une piste » de View (Avrek OS 0.7.0, 28/11/2026, demandé par le propriétaire).
+ *
+ * Pistes sample seulement (groupe audio ; en MIDI / synthé, View reste celui de Polyend). View alterne entre la
+ * grille d'origine (8 pistes, une par rangée) et ce mode, qui remplace le clavier chromatique de Polyend :
+ *   - rangées 1 à 4 (16 colonnes) : les 64 pas de la piste choisie, 16 par rangée ;
+ *   - rangées 5 et 6 : éteintes ;
+ *   - rangées 7 et 8 : un clavier chromatique, blanches en bas (C3 à D5), noires au-dessus de la blanche qui suit ;
+ *   - bloc, colonne 20 (la plus à droite) : le choix de la piste, 1 en haut à 8 en bas ; colonnes 17 à 19 : Polyend.
+ * Une piste choisie = ses pas et son pas modèle (work step : ce que reçoit un pas posé, ce que règlent les potards
+ * sans pas tenu) : on garde le pas modèle de chaque piste (pv_ws) et on l'échange au changement de piste.
+ *
+ * Comment : on ne réécrit pas le séquenceur de Polyend, on lui passe nos pads. Le listener de contrôles d'origine
+ * (fw_input_listener, table 0x6007b27c) est remplacé par piste_listener_vt quand Avrek OS rend la main (give_back) : un
+ * pas (rangée r, colonne c) devient pour Polyend le pad (piste choisie, c) avec sa page affichée mise à r (app +
+ * 0x2448, relevée au virtuel : Shift + colonnes 17..20 la mettent à 0..3, un pas posé alors va à 16 x page + c ;
+ * probe_steps4.py). Poser, effacer, tenir + potard, copier / coller : le code de Polyend, tel quel. Une touche du
+ * clavier : un tour du potard Note (index 1, un cran = un demi-ton, probe_steps3.py) de l'écart entre la note voulue
+ * et celle du pas tenu (sinon du pas modèle) : Polyend l'applique et la fait entendre comme d'habitude.
+ * LED : les pads à nous (16 colonnes, colonne 20) sont écrits ici (fw_led_encode) ; les écritures de Polyend sur
+ * eux sont ignorées (own.c cfw_own_led_set / cfw_own_led_blink, piste_owns). En sortant du mode, Polyend redessine
+ * tout (vtable de son mode de pads : +0x2c pad, +0x30 colonne de côté ; notes FreePlay).
+ * Adresses (application 0x20018c18 = fw_app_holder) : groupe audio / MIDI app+0xe8 (1 = MIDI, probe_steps3), vue du
+ * pattern *(app+0xc0) (sélection app+0x64, +0x5c), pas modèle *(app+0xe0) (sélection +0x7c), mode des pads
+ * *(app+0x38+0x24b4), séquenceur *(app+0x10) : vt+8 pattern joué, vt+0x28 en lecture ; tête de lecture de la piste
+ * t : pattern joué + 0x24 + t x 0xbb4 (probe_steps3). Pas : vt+0x0c allumé, vt+0x18 getParam(i, s16 *) ; piste : vt+0
+ * pas, vt+4 longueur. */
+#include "cfw.h"
+#include "target.h"
+
+extern char fw_input_listener[];
+extern char fw_pad_leds[];
+extern void fw_led_encode(void *led, u32 i, u32 r, u32 g, u32 b);
+extern void *volatile fw_app_holder;
+extern volatile u32 fw_millis;
+
+#include "own.h"
+
+typedef void (*ev_fn)(void *, u32, u32, u32);
+#define APP ((u8 *)fw_app_holder)
+#define PV_PAGE 0x2448
+#define PV_GROUP 0xe8
+#define BTN_VIEW 11
+#define BTN_SHIFT 10
+#define KB_BASE 48                      /* la 1re blanche (C3 de Polyend : 60 = la hauteur du sample) */
+
+static ev_fn orig(struct own *s, u32 k) { return ((const ev_fn *)s->orig_vt)[k]; }
+static int audio_group(void) { return APP && U8(APP, PV_GROUP) == 0; }
+static void *track(u32 t)
+{
+    void *pv = PTR(APP, 0xc0);
+    return pv ? VFN(pv, 0, void *, u32)(pv, t) : 0;
+}
+static void *step(void *trk, u32 i) { return trk ? VFN(trk, 0, void *, u32)(trk, i) : 0; }
+static int note_of(void *st)
+{
+    s16 v = 60;
+    if (!st || !(VFN(st, 0x18, u32, u32, s16 *)(st, 6, &v) & 0xff))
+        return 60;
+    return v;
+}
+static void copy(u8 *d, const u8 *a, u32 n) { while (n--) *d++ = *a++; }
+
+/* le pas modèle de la piste t : celui de Polyend (*(app+0xe0)), octets 4..43, gardé par piste */
+static void select_track(struct own *s, u32 t)
+{
+    u8 *ws = (u8 *)PTR(APP, 0xe0);
+    if (t > 7 || !ws)
+        return;
+    copy(s->pv_ws[s->pv_trk], ws + 4, 40);
+    s->pv_wsok |= (u8)(1u << s->pv_trk);
+    if (s->pv_wsok >> t & 1u)
+        copy(ws + 4, s->pv_ws[t], 40);
+    s->pv_trk = (u8)t;
+    s->pv_held[0] = s->pv_held[1] = 0;
+}
+
+static void repaint_stock(void)                 /* Polyend redessine ses pads (sortie du mode) */
+{
+    void *m = PTR(APP, 0x38 + 0x24b4);
+    u32 r, c;
+    if (!m)
+        return;
+    for (r = 0; r < 8; r++) {
+        for (c = 0; c < 16; c++)
+            VFN(m, 0x2c, void, u32, u32)(m, r, c);
+        for (c = 16; c < 20; c++)
+            VFN(m, 0x30, void, u32, u32, u32)(m, r, c, 0);
+    }
+}
+static void set_on(struct own *s, u32 on)
+{
+    u32 i;
+    s->pv_on = (u8)on;
+    s->pv_held[0] = s->pv_held[1] = 0;
+    s->pv_keys = 0;
+    for (i = 0; i < 160; i++)
+        s->pv_led[i] = 0;
+    if (!on)
+        repaint_stock();
+}
+
+/* les pads à nous quand le mode est là : les 16 colonnes et la colonne 20 */
+int piste_owns(u32 i)
+{
+    struct own *s = own();
+    return s && !s->active && s->pv_on && i < 160 && (i % 20 < 16 || i % 20 == 19);
+}
+
+/* une touche du clavier (rangée 6 ou 7, colonne c) : la note, -1 aucune */
+static int key_note(u32 r, u32 c)
+{
+    static const u8 WHITE[7] = {0, 2, 4, 5, 7, 9, 11};
+    int w = KB_BASE + (int)(c / 7) * 12 + WHITE[c % 7];
+    if (r == 7)
+        return w;
+    if (c == 0)
+        return -1;
+    {
+        int pc = w % 12;                        /* une noire sous D, E, G, A, B : celle juste en dessous */
+        return pc == 2 || pc == 4 || pc == 7 || pc == 9 || pc == 11 ? w - 1 : -1;
+    }
+}
+
+static void pv_pad(void *l, u32 a, u32 b, u32 c)
+{
+    struct own *s = own();
+    u32 r = a / 20, col = a % 20;
+    if (!s || !s->pv_on || a >= 160) {
+        if (s)
+            orig(s, 0)(l, a, b, c);
+        return;
+    }
+    if (col >= 16 && col < 19) {                /* Mute, Solo, Variation : Polyend, rangée = piste */
+        orig(s, 0)(l, a, b, c);
+        return;
+    }
+    if (col == 19) {                            /* le choix de la piste */
+        if (b == 0 && r != s->pv_trk)
+            select_track(s, r);
+        return;
+    }
+    if (r < 4) {                                /* un pas : à Polyend, sur la page de sa rangée */
+        u32 st = r * 16 + col, pg = b == 0 ? r : s->pv_page[st];
+        if (b == 0) {
+            s->pv_page[st] = (u8)r;
+            s->pv_held[st >> 5] |= 1u << (st & 31);
+        } else if (b == 1)
+            s->pv_held[st >> 5] &= ~(1u << (st & 31));
+        U32(APP, PV_PAGE) = pg;
+        orig(s, 0)(l, s->pv_trk * 20 + col, b, c);
+        return;
+    }
+    if (r >= 6) {                               /* le clavier */
+        int n = key_note(r, col), cur, k;
+        u32 bit = 1u << ((r - 6) * 16 + col);
+        if (n < 0)
+            return;
+        if (b == 1) {
+            s->pv_keys &= ~bit;
+            return;
+        }
+        if (b != 0)
+            return;
+        s->pv_keys |= bit;
+        {
+            void *t = track(s->pv_trk);
+            int held = -1;
+            for (k = 0; k < 64; k++)
+                if (s->pv_held[k >> 5] >> (k & 31) & 1u) {
+                    held = k;
+                    break;
+                }
+            cur = held >= 0 ? note_of(step(t, (u32)held)) : note_of(PTR(APP, 0xe0));
+        }
+        orig(s, 2)(l, 1, (u32)(n - cur), 0);    /* le potard Note : Polyend l'applique et la fait entendre */
+        return;
+    }
+}
+static void pv_button(void *l, u32 a, u32 b, u32 c)
+{
+    struct own *s = own();
+    if (!s)
+        return;
+    if (a == BTN_SHIFT)
+        s->pv_shift = (u8)(b != 1);
+    if (a == BTN_VIEW && (s->pv_view || (b == 0 && !s->pv_shift && audio_group()))) {
+        if (b == 0) {
+            s->pv_view = 1;
+            if (!s->pv_on && !s->pv_wsok) {     /* (la 1re fois : la piste 1, son pas modèle actuel) */
+                s->pv_trk = 0;
+            }
+            set_on(s, !s->pv_on);
+        } else if (b == 1)
+            s->pv_view = 0;
+        return;                                 /* View : à nous, pas à Polyend (son clavier) */
+    }
+    orig(s, 1)(l, a, b, c);
+}
+/* Track Length / Play Mode (potard 11, index 10) : Polyend l'applique aux pistes choisies par sa colonne Select (un
+ * appui la choisit, un autre la rend ; probe_steps5.py). Sans pas tenu, on choisit la piste le temps du cran. */
+static void pv_knob(void *l, u32 a, u32 b, u32 c)
+{
+    struct own *s = own();
+    if (!s)
+        return;
+    if (s->pv_on && a == 10 && !s->pv_held[0] && !s->pv_held[1]) {
+        u32 sel = s->pv_trk * 20 + 19;
+        orig(s, 0)(l, sel, 0, 0);
+        orig(s, 0)(l, sel, 1, 0);
+        orig(s, 2)(l, a, b, c);
+        orig(s, 0)(l, sel, 0, 0);
+        orig(s, 0)(l, sel, 1, 0);
+        return;
+    }
+    orig(s, 2)(l, a, b, c);
+}
+static void pv_touch(void *l, u32 a, u32 b, u32 c) { struct own *s = own(); if (s) orig(s, 3)(l, a, b, c); }
+static void pv_enc(void *l, u32 a, u32 b, u32 c) { struct own *s = own(); if (s) orig(s, 4)(l, a, b, c); }
+const ev_fn piste_listener_vt[5] = {pv_pad, pv_button, pv_knob, pv_touch, pv_enc};
+
+/* (give_back) nos contrôles devant ceux de Polyend */
+void piste_install(struct own *s)
+{
+    s->pv_on = 0;
+    *(const ev_fn *volatile *)fw_input_listener = piste_listener_vt;
+}
+
+static void led(struct own *s, u32 i, u32 rgb)
+{
+    if (s->pv_led[i] == (rgb | 0x1000000u))
+        return;
+    s->pv_led[i] = rgb | 0x1000000u;
+    fw_led_encode(fw_pad_leds, i, rgb >> 16 & 0xffu, rgb >> 8 & 0xffu, rgb & 0xffu);
+}
+/* (stock_loop, chaque tour) les LED du mode, 30 fois par seconde ; sortie si le groupe passe en MIDI */
+void piste_tick(struct own *s)
+{
+    void *t, *seq;
+    u32 i, len, ph = 0xffffffffu, r, c;
+    if (!s->pv_on)
+        return;
+    if (!audio_group()) {
+        set_on(s, 0);
+        return;
+    }
+    if (fw_millis - s->pv_ms < 33)
+        return;
+    s->pv_ms = fw_millis;
+    t = track(s->pv_trk);
+    len = t ? VFN(t, 4, u32)(t) : 16;
+    seq = PTR(APP, 0x10);
+    if (seq && (VFN(seq, 0x28, u32)(seq) & 0xff)) {
+        void *buf = VFN(seq, 8, void *)(seq);
+        if (buf)
+            ph = U32(buf, 0x24 + s->pv_trk * 0xbb4u);
+    }
+    for (i = 0; i < 64; i++) {                  /* les pas */
+        void *st = i < len ? step(t, i) : 0;
+        u32 rgb = 0;
+        if (i < len) {
+            int on = st && (VFN(st, 0xc, u32)(st) & 0xff);
+            rgb = i == ph ? 0xff6000u : s->pv_held[i >> 5] >> (i & 31) & 1u ? 0x0050ffu : on ? 0xb4b4b4u : 0x101010u;   /* (le vérificateur prend 0x060606 pour une adresse) */
+        }
+        led(s, (i / 16) * 20 + i % 16, rgb);
+    }
+    for (r = 4; r < 6; r++)
+        for (c = 0; c < 16; c++)
+            led(s, r * 20 + c, 0);
+    for (r = 6; r < 8; r++)                     /* le clavier : blanches chaudes (les C plus vives), noires bleutées */
+        for (c = 0; c < 16; c++) {
+            int n = key_note(r, c);
+            u32 rgb = 0;
+            if (n >= 0) {
+                if (s->pv_keys >> ((r - 6) * 16 + c) & 1u)
+                    rgb = 0xffffffu;
+                else if (r == 7)
+                    rgb = n % 12 == 0 ? 0x403820u : 0x16140cu;
+                else
+                    rgb = 0x10142au;
+            }
+            led(s, r * 20 + c, rgb);
+        }
+    for (r = 0; r < 8; r++)                     /* le choix de la piste : vert (le groupe audio de Polyend) */
+        led(s, r * 20 + 19, r == s->pv_trk ? 0x00d040u : 0x002008u);
+}
