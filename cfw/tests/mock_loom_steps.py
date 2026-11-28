@@ -59,6 +59,8 @@ def main():
     s.run_ms(2600)                                        # (le message s'efface)
     s.vp.eve.screenshot(os.path.join(d, 'mock_synth.png'), 2)
     vp.inputs.touch(6, 0)                                 # PITCH (OCTAVE) touché : sa case grandit
+    s.run_ms(40)
+    s.vp.eve.screenshot(os.path.join(d, 'mock_zoom0.png'), 2)
     s.run_ms(250)
     s.vp.eve.screenshot(os.path.join(d, 'mock_zoom.png'), 2)
     s.knob(6, 1, after_ms=200)

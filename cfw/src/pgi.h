@@ -21,7 +21,7 @@
                                     * 5 (Avrek OS 0.6.2) : + lecture par morceaux (fopen / fread / fclose) et, pour
                                     *   les invités ABI 5 seulement, événements PGI_EV_TOUCH et PGI_EV_PADX ;
                                     * 6 (Avrek OS 0.6.4) : + backlight (luminosité de l'écran) ;
-                                    * 7 (Avrek OS 0.6.6) : + champ ui (mise en page à 5 colonnes, voir pgi_ui) */
+                                    * 7 (Avrek OS 0.6.6) : + champ ui (écran 320 x 240 de l'invité, zoom ; pgi_ui) */
 #define PGI_BASE 0x20200000u       /* zone OCRAM (ABI 1 : toujours ici) */
 #define PGI_LIMIT 0x80000u         /* 512 Ko (OCRAM2 du i.MX RT1062) : image + .bss */
 /* Zone SDRAM (ABI 2, invités trop gros pour l'OCRAM : LOOM-8). C'est le haut de la mémoire des samples
@@ -93,23 +93,21 @@ struct pgi_header {
     const struct pgi_ui *ui;
 };
 
-/* (Avrek OS 0.6.6, ABI 7) quand on = 1 : l'image de l'invité à x = 13 (plus de bandes ni de charge CPU), à droite
- * une colonne de 3 cases gris clair (x 249..303, rangées y 42, 98, 154, 54 x 52 : la 5e colonne des potards du
- * Play+, à côté des 4 de l'invité), au-dessus « info » aligné sur leur bord droit, en bas (y 211..237) trois touches
- * d'un tiers d'écran au-dessus des boutons PLAY, REC, SEQ. zoom = 1 : la case (zx, zy, zw, zh) de l'image est
- * montrée agrandie 1,5 fois par-dessus le reste ; à 0 elle revient en place (animation en ressort, faite par la puce
- * de l'écran). L'invité peut tout changer à tout moment : l'hôte relit à chaque image. */
+/* (Avrek OS 0.6.6, ABI 7) quand on = 1, l'invité dessine tout l'écran (320 x 240) en deux images : la sienne
+ * (240 x 240, service screen) à x = 0, et une bande « side » de 80 x 240 à x = 240 (side, side_rows : les rangées
+ * changées, bit y de side_rows[y / 32], que l'hôte remet à 0 après l'envoi). Plus de bandes ni de charge CPU.
+ * zoom = 1 : la case (zx, zy, zw, zh), en coordonnées d'écran, est montrée agrandie par-dessus le reste avec
+ * l'image zpx (zpw x zph, 1,5 fois la case, rendue nette par l'invité ; zseq change quand elle change ; noir pur
+ * = transparent) ; à 0 elle revient en place, en ressort (animation faite par la puce de l'écran). tint : la
+ * température des couleurs, 0..20 (10 neutre, moins = plus chaud, plus = plus froid). */
 struct pgi_ui {
-    unsigned char on;
-    unsigned char play, rec;      /* touches du bas : lecture en cours, enregistrement allumé */
-    unsigned char vol;            /* 0..127 : le picto de la 1re case claire */
-    unsigned char tint;           /* température des couleurs : 0..20, 10 = neutre, moins = plus chaud, plus = plus froid */
-    unsigned char zoom;
-    unsigned char zx, zy, zw, zh; /* la case à agrandir, dans l'image de l'invité (px) */
-    unsigned char zc[3];          /* la couleur de son liseré */
-    unsigned char rsv;
-    char cell[3][2][8];           /* cases claires : étiquette, valeur (cell[0] avec le picto de vol) */
-    char info[28];
+    unsigned char on, tint, zoom, rsv;
+    unsigned char zx, zy, zw, zh;
+    const unsigned short *side;          /* 80 x 240, RGB565 comme l'image (même ordre des octets) */
+    unsigned int side_rows[8];
+    const unsigned short *zpx;
+    unsigned short zpw, zph;             /* 96 x 96 au plus */
+    unsigned int zseq;
 };
 
 #endif

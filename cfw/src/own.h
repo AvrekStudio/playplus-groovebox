@@ -96,6 +96,8 @@ struct own {
     s32 zk, zv;
     u32 zt;
     u32 tint;                           /* multiplicateur RGB de la température de l'image en cours (0 : neutre) */
+    u32 zseq;                           /* l'image zoom de l'invité déjà envoyée (pgi_ui.zseq) */
+    u32 zup;                            /* 1 : une image zoom est dans RAM_G */
 };
 
 /* Menu d'allumage : n invités (*.pgi de /Guests), puis « Boucle de test », puis « Play+ d'origine ». */

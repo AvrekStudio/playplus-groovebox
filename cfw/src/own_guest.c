@@ -975,11 +975,20 @@ void og_event(struct own *s, u32 kind, u32 a, u32 b)
         h->event(kind, a, b);
 }
 
+static int band_ok(const struct pgi_header *h, u32 p);
 void og_tick(struct own *s)
 {
     const struct pgi_header *h = og_pgi(s);
     if (h && h->tick)
         h->tick();
+    if (h && h->abi >= 7 && band_ok(h, (u32)h->ui) && h->ui->on) {   /* (0.6.6) bande, zoom : une image à faire */
+        const struct pgi_ui *u = h->ui;
+        u32 i, any = u->zseq != s->zseq || u->zoom || s->zk != 65536;
+        for (i = 0; i < 8; i++)
+            any |= u->side_rows[i];
+        if (any)
+            s->dirty = 1;
+    }
 }
 
 void og_audio(struct own *s, s16 *l, s16 *r)
@@ -1061,17 +1070,15 @@ static void pct(char *t, u32 cycles)
     *q = 0;
 }
 
-/* ---- 0.6.6 : mise en page à 5 colonnes (ABI 7, struct pgi_ui) ---------------------------------------------------
- * Tout est dessiné par la puce de l'écran (listes d'affichage) : rien ne coûte au processeur, même l'animation du
- * zoom (BITMAP_TRANSFORM de l'image de l'invité, filtre bilinéaire). Géométrie : celle des cases de LOOM (4 + 58 k,
- * 42 + 56 r, 54 x 52), l'image de l'invité à x = UI_X0. */
-#define UI_X0 13
-#define UI_COL (UI_X0 + 236)
-#define C_LIGHT 0xc4c6c4
-#define C_KEY 0x3e4248
-#define C_REC 0xc82c2c
-#define FONT_LAB 26                     /* polices de la puce (ROM) : 26 (16 px) étiquettes, 28 (25 px) valeurs */
-#define FONT_VAL 28
+/* ---- 0.6.6 : écran 320 x 240 de l'invité (ABI 7, struct pgi_ui) ------------------------------------------------
+ * L'invité dessine tout, avec ses polices : son image (240 x 240 à x = 0) et une bande de 80 x 240 à x = 240. L'hôte
+ * envoie la bande et l'image zoom dans la RAM_G de l'écran (libre : les polices et images de Polyend s'arrêtent à
+ * 0x58000, ses caches de widgets commencent à 0x7a120 ; PLATEFORME.md), applique la température et anime le zoom
+ * (BITMAP_TRANSFORM : rien pour le processeur). */
+#define ZOOM_RAMG 0x58000u              /* 96 x 96 x 2 = 18 432 o au plus */
+#define SIDE_RAMG 0x5C800u              /* 80 x 240 x 2 = 38 400 o : jusqu'à 0x65e00 (le vérificateur refuse le
+                                         * littéral 0x61600, pris pour une adresse) */
+#define SIDE_W 80
 static u32 tint_of(u32 t)               /* 0..20 : 10 neutre ; vers 0 plus chaud (moins de bleu), vers 20 plus froid */
 {
     int k = (int)(t > 20 ? 20 : t) - 10, r = 255, g = 255, b = 255;
@@ -1081,122 +1088,94 @@ static u32 tint_of(u32 t)               /* 0..20 : 10 neutre ; vers 0 plus chaud
         r = 255 - k * 7, g = 255 - k * 3;       /* 20 : 185, 225, 255 (environ 9000 K) */
     return (u32)r << 16 | (u32)g << 8 | (u32)b;
 }
-static u32 tc(u32 c)                    /* une couleur de l'hôte, à la température choisie (struct own : tint) */
+/* n pixels RGB565 de l'invité vers la RAM_G (petit-boutiste), par rangées de 240 au plus ; argb : en ARGB1555, le
+ * noir pur transparent (le zoom : ses coins arrondis) */
+static void ram_put(u32 addr, const unsigned short *px, u32 n, u32 swap, int argb)
 {
-    struct own *s = own();
-    u32 t = s && s->tint ? s->tint : 0xffffffu;
-    if (t == 0xffffffu)
-        return c;
-    return ((c >> 16 & 255) * (t >> 16 & 255) / 255) << 16 | ((c >> 8 & 255) * (t >> 8 & 255) / 255) << 8 |
-           (c & 255) * (t & 255) / 255;
+    u8 row[OG_W * 2] __attribute__((aligned(4)));
+    struct lpspi_xfer x;
+    void *base = *fw_eve_spi_dev;
+    u32 i, k;
+    x.rx = 0;
+    x.flags = 0x100000u;
+    fw_eve_cs_low();
+    fw_eve_pause();
+    fw_eve_wr_addr(addr);
+    while (n) {
+        k = n > OG_W ? OG_W : n;
+        for (i = 0; i < k; i++) {
+            u32 c = px[i];
+            if (swap)
+                c = ((c >> 8) & 0xff) | ((c & 0xff) << 8);
+            if (argb)                   /* RGB565 -> ARGB1555 */
+                c = c ? 0x8000u | ((c >> 1) & 0x7fe0u) | (c & 0x1fu) : 0;
+            row[2 * i] = (u8)c;
+            row[2 * i + 1] = (u8)(c >> 8);
+        }
+        x.tx = row;
+        x.size = k * 2;
+        fw_lpspi_xfer(base, &x);
+        px += k;
+        n -= k;
+    }
+    fw_eve_cs_high();
+    fw_eve_pause();
 }
-static void rrect(int x, int y, int w, int h, int r, u32 c)   /* rectangle aux coins arrondis de rayon r */
+static void ui_upload(struct own *s, struct pgi_ui *u, const struct pgi_header *h)
 {
-    put(DL_RGB(tc(c)));
+    u32 y;
+    if (u->side && band_ok(h, (u32)u->side) && band_ok(h, (u32)u->side + SIDE_W * OG_H * 2 - 1))
+        for (y = 0; y < OG_H; y++)
+            if (u->side_rows[y >> 5] >> (y & 31) & 1u) {
+                u32 y1 = y;
+                while (y1 < OG_H && (u->side_rows[y1 >> 5] >> (y1 & 31) & 1u)) {
+                    u->side_rows[y1 >> 5] &= ~(1u << (y1 & 31));
+                    y1++;
+                }
+                ram_put(SIDE_RAMG + y * SIDE_W * 2, u->side + y * SIDE_W, (y1 - y) * SIDE_W, s->fb_swap, 0);
+                y = y1;
+            }
+    if (u->zseq != s->zseq && u->zpx && u->zpw && u->zph && u->zpw <= 96 && u->zph <= 96 &&
+        band_ok(h, (u32)u->zpx) && band_ok(h, (u32)u->zpx + (u32)u->zpw * u->zph * 2 - 1)) {
+        s->zseq = u->zseq;
+        ram_put(ZOOM_RAMG, u->zpx, (u32)u->zpw * u->zph, s->fb_swap, 1);
+        s->zup = 1;
+    }
+}
+static void rect_a(int x, int y, int w, int h, int r, u32 c, u32 a)   /* rectangle arrondi, opacité a */
+{
+    put(0x10000000u | (a & 0xffu));     /* COLOR_A */
+    put(DL_RGB(c));
     put(0x0E000000u | (u32)(r * 16));   /* LINE_WIDTH : le rayon des coins (le rectangle déborde des sommets de r) */
     put(0x1f000009u);                   /* BEGIN(RECTS) */
     put(DL_V(x + r, y + r));
     put(DL_V(x + w - 1 - r, y + h - 1 - r));
     put(DL_END);
+    put(0x10000000u | 0xffu);
 }
-static void text_fo(int x, int y, u32 font, u32 opt, u32 color, const char *str)
+static void bmp(u32 handle, u32 src, u32 fmt, u32 stride, u32 w, u32 h, u32 filt, u32 sw, u32 sh, int x, int y, u32 a)
 {
-    u32 n = 0;
-    put(DL_RGB(tc(color)));
-    while (str[n])
-        n++;
-    if (fw_eve_wp + 16 + n + 4 >= 0x1000) {
-        while (fw_eve_wp)
-            put(DL_RGB(tc(color)));
-    }
-    fw_eve_text((u32)x & 0xffff, y, font, opt, str, 0);
-}
-/* sin et cos de k x 15 degrés, en 1/1024 (k = 0..23) */
-static const short SIN15[24] = {0, 265, 512, 724, 887, 989, 1024, 989, 887, 724, 512, 265,
-                                0, -265, -512, -724, -887, -989, -1024, -989, -887, -724, -512, -265};
-static int sin15(int k) { return SIN15[((k % 24) + 24) % 24]; }
-static int cos15(int k) { return SIN15[((k + 6) % 24 + 24) % 24]; }
-/* le picto de volume : un arc de 270 degrés (de 7 h à 5 h, comme un potard) rempli jusqu'à v / 127, une aiguille */
-static void vol_icon(int cx, int cy, u32 v)
-{
-    int r = 7, n = (int)(v > 127 ? 127 : v) * 18 / 127, k;
-    put(0x0E000000u | 24u);             /* LINE_WIDTH 1,5 px */
-    put(DL_RGB(tc(0x96989a)));
-    put(0x1f000004u);                   /* BEGIN(LINE_STRIP) : 135° .. 405° par pas de 15° (y vers le bas) */
-    for (k = 9; k <= 27; k++)
-        put(DL_V(cx + cos15(k) * r / 1024, cy + sin15(k) * r / 1024));
+    put(0x05000000u | handle);
+    put(0x01000000u | src);
+    put(0x07000000u | (fmt << 19) | (stride << 9) | h);               /* BITMAP_LAYOUT */
+    put(0x28000000u);
+    put(0x08000000u | (filt << 20) | (sw << 9) | sh);                 /* BITMAP_SIZE (BORDER) */
+    put(0x29000000u);
+    put(0x15000000u | (a & 0x1ffffu));                                 /* TRANSFORM_A, E : l'échelle */
+    put(0x19000000u | (a & 0x1ffffu));
+    put(0x1f000001u);                                                 /* BEGIN(BITMAPS) */
+    put(DL_V(x, y));
     put(DL_END);
-    if (n) {
-        put(DL_RGB(tc(C_INK)));
-        put(0x1f000004u);
-        for (k = 9; k <= 9 + n; k++)
-            put(DL_V(cx + cos15(k) * r / 1024, cy + sin15(k) * r / 1024));
-        put(DL_END);
-    }
-    put(0x0E000000u | 24u);
-    put(0x1f000003u);                   /* BEGIN(LINES) : l'aiguille */
-    put(DL_V(cx, cy));
-    put(DL_V(cx + cos15(9 + n) * 5 / 1024, cy + sin15(9 + n) * 5 / 1024));
-    put(DL_END);
+    put(0x15000000u | 256u);
+    put(0x19000000u | 256u);
+    (void)w;
 }
-static void ui_cell(int i, const struct pgi_ui *u)   /* une case claire de la 5e colonne */
+/* le zoom : un ressort (échelle zk et vitesse zv en 1/65536 par ms, 1,0 = la case, 1,5 = l'image zoom), intégré par
+ * pas de 1 ms. Vers 1,5 (case touchée) : vif, sans rebond ; vers 1 (relâchée) : plus souple, un petit rebond sous 1,
+ * comme un ressort qu'on lâche. Rend 1 tant qu'il bouge (une image de plus est demandée) */
+static int og_zoom(struct own *s, const struct pgi_ui *u)
 {
-    int x = UI_COL, y = 42 + i * 56;
-    char a[8], b[8];
-    u32 k;
-    for (k = 0; k < 7 && u->cell[i][0][k]; k++)
-        a[k] = u->cell[i][0][k];
-    a[k] = 0;
-    for (k = 0; k < 7 && u->cell[i][1][k]; k++)
-        b[k] = u->cell[i][1][k];
-    b[k] = 0;
-    rrect(x, y, 54, 52, 6, C_LIGHT);
-    if (a[0])
-        text_fo(x + 27, y + 2, FONT_LAB, OPT_CENTERX, C_INK_DIM, a);
-    if (i == 0 && a[0]) {
-        vol_icon(x + 27, y + 26, u->vol);
-        if (b[0])
-            text_fo(x + 27, y + 35, FONT_LAB, OPT_CENTERX, C_INK, b);
-    } else if (b[0])
-        text_fo(x + 27, y + 21, FONT_VAL, OPT_CENTERX, C_INK, b);
-}
-static void ui_keys(const struct pgi_ui *u)        /* les touches du bas, un tiers d'écran chacune */
-{
-    int i, k;
-    for (i = 0; i < 3; i++) {
-        int x = 2 + i * 320 / 3, w = 320 / 3 - 4, cx = x + w / 2, cy = 224;
-        rrect(x, 211, w, 26, 6, i == 1 && u->rec ? C_REC : C_KEY);
-        if (i == 0 && u->play) {
-            put(DL_RGB(tc(C_TEXT)));
-            put(0x0E000000u | 16u);
-            put(0x1f000009u);
-            put(DL_V(cx - 6, cy - 6));
-            put(DL_V(cx + 6, cy + 6));
-            put(DL_END);
-        } else if (i == 0) {            /* ▶ : des traits d'un pixel, de plus en plus courts */
-            put(DL_RGB(tc(C_TEXT)));
-            put(0x0E000000u | 10u);
-            put(0x1f000003u);           /* BEGIN(LINES) */
-            for (k = -7; k <= 7; k++) {
-                int len = 14 - (k < 0 ? -k : k) * 2;
-                put(DL_V(cx - 5, cy + k));
-                put(DL_V(cx - 5 + (len ? len : 1), cy + k));
-            }
-            put(DL_END);
-        } else if (i == 1) {            /* REC : un rond rouge, blanc sur la touche rouge quand il est allumé */
-            put(DL_RGB(tc(u->rec ? C_TEXT : 0xdc4040)));
-            put(0x0D000000u | 8u * 16u);    /* POINT_SIZE : rayon 8 px */
-            put(0x1f000002u);               /* BEGIN(POINTS) */
-            put(DL_V(cx, cy));
-            put(DL_END);
-        }
-    }
-}
-/* le zoom : un ressort (échelle zk et vitesse zv en 1/65536 par ms), intégré pas à pas de 1 ms. Vers 1,5 (case
- * touchée) : vif et sans rebond ; vers 1 (relâchée) : plus souple, un petit rebond sous 1 comme un ressort qu'on lâche */
-static void og_zoom(struct own *s, const struct pgi_ui *u, u32 x0)
-{
-    s32 target = u->zoom ? 98304 : 65536, c = u->zoom ? 6300 : 3600, k = u->zoom ? 240 : 170;
+    s32 target = u->zoom ? 98304 : 65536, c = u->zoom ? 6300 : 3400, k = u->zoom ? 260 : 170;
     u32 now = fw_millis, dt = now - s->zt, i;
     s->zt = now;
     if (dt > 40)
@@ -1208,16 +1187,17 @@ static void og_zoom(struct own *s, const struct pgi_ui *u, u32 x0)
         s->zv += a;
         s->zk += s->zv;
     }
-    if (!u->zoom && s->zk - 65536 < 400 && s->zk - 65536 > -400 && s->zv < 40 && s->zv > -40) {
+    if (!u->zoom && s->zk - 65536 < 300 && s->zk - 65536 > -300 && s->zv < 30 && s->zv > -30) {
         s->zk = 65536, s->zv = 0;
-        return;                         /* au repos : rien par-dessus */
+        return 0;                       /* au repos : rien par-dessus */
     }
-    if (!u->zw || !u->zh)
-        return;
+    if (!s->zup || !u->zw || !u->zh)
+        return 1;
     {
+        /* taille montrée : la case x zk ; l'image zoom (zpw = 1,5 x la case) réduite de zk / 1,5 */
         int w = (int)((u32)u->zw * (u32)s->zk >> 16), h = (int)((u32)u->zh * (u32)s->zk >> 16);
-        int cx = (int)x0 + u->zx + u->zw / 2, cy = u->zy + u->zh / 2, x = cx - w / 2, y = cy - h / 2;
-        u32 a = 16777216u / (u32)s->zk;                     /* l'inverse de l'échelle, en 8.8 (256 << 16 / zk) */
+        int cx = u->zx + u->zw / 2, cy = u->zy + u->zh / 2, x = cx - w / 2, y = cy - h / 2;
+        u32 a = (u32)u->zpw * 16777216u / ((u32)u->zw * (u32)s->zk);   /* 8.8 : pixels de l'image par pixel montré */
         if (x < 1)
             x = 1;
         if (x + w > 319)
@@ -1226,57 +1206,27 @@ static void og_zoom(struct own *s, const struct pgi_ui *u, u32 x0)
             y = 1;
         if (y + h > 239)
             y = 239 - h;
-        rrect((int)x0 + u->zx, u->zy, u->zw, u->zh, 6, 0);         /* la case en place cachée (le rebond sous 1) */
-        put(0x10000000u | 0x80u);                                   /* COLOR_A 128 : l'ombre */
-        rrect(x + 4, y + 6, w, h, 7, 0);
-        put(0x10000000u | 0xffu);
-        rrect(x - 2, y - 2, w + 4, h + 4, 8, (u32)u->zc[0] << 16 | (u32)u->zc[1] << 8 | u->zc[2]);
-        put(0x22000000u);                                           /* SAVE_CONTEXT */
-        put(0x05000000u | 2u);                                      /* BITMAP_HANDLE 2 : l'image, agrandie */
-        put(0x01000000u | (OG_FB_RAMG + ((u32)u->zy * OG_W + u->zx) * 2u));   /* la source : le coin de la case */
-        put(0x07000000u | (7u << 19) | ((OG_W * 2) << 9) | (u32)u->zh);   /* RGB565, la case seule en hauteur */
-        put(0x28000000u);
-        put(0x08000000u | (1u << 20) | ((u32)w << 9) | (u32)h);    /* BITMAP_SIZE BILINEAR, BORDER */
-        put(0x29000000u);
-        put(0x15000000u | (a & 0x1ffffu));                          /* TRANSFORM_A, E : source = dest / échelle */
-        put(0x16000000u);
-        put(0x17000000u);
-        put(0x18000000u);
-        put(0x19000000u | (a & 0x1ffffu));
-        put(0x1A000000u);
-        put(DL_RGB(s->tint ? s->tint : 0xffffffu));
-        put(0x1f000001u);                                           /* BEGIN(BITMAPS) */
-        put(DL_V(x, y));
-        put(DL_END);
-        put(0x23000000u);                                           /* RESTORE_CONTEXT */
+        rect_a(u->zx, u->zy, u->zw, u->zh, 6, 0, 255);                /* la case en place cachée (le rebond sous 1) */
+        rect_a(x + 3, y + 5, w, h, 8, 0, 110);                        /* l'ombre */
+        put(DL_RGB(s->tint));                                         /* (l'image : multipliée par la couleur) */
+        bmp(2, ZOOM_RAMG, 0 /* ARGB1555 */, (u32)u->zpw * 2u, (u32)u->zpw, (u32)u->zph, 1, (u32)w, (u32)h, x, y, a);
     }
-}
-static void og_layout(struct own *s, const struct pgi_ui *u)
-{
-    char t[28];
-    u32 k;
-    for (k = 0; k < 27 && u->info[k]; k++)
-        t[k] = u->info[k];
-    t[k] = 0;
-    if (t[0])
-        text_fo(UI_COL + 54, 24, FONT_LAB, 2048u /* OPT_RIGHTX */, C_TEXT, t);
-    for (k = 0; k < 3; k++)
-        ui_cell((int)k, u);
-    ui_keys(u);
-    og_zoom(s, u, UI_X0);
+    return 1;
 }
 
 void og_draw(struct own *s)
 {
     const struct pgi_header *h = og_pgi(s);
-    const struct pgi_ui *u = 0;
+    struct pgi_ui *u = 0;
     char t[16];
     u32 i, k;
     int boxes = 0;
     if (h && h->abi >= 7 && band_ok(h, (u32)h->ui) && band_ok(h, (u32)h->ui + sizeof *h->ui - 1u) && h->ui->on)
-        u = h->ui;
+        u = (struct pgi_ui *)h->ui;
     s->tint = u ? tint_of(u->tint) : 0xffffffu;
-    og_dma_wait(s);                             /* l'écran est à nous seuls : l'image d'abord */
+    og_dma_wait(s);
+    if (u)
+        ui_upload(s, u, h);                     /* (0.6.6) la bande de droite, l'image zoom : avant la liste */                             /* l'écran est à nous seuls : l'image d'abord */
     fw_eve_begin();
     put(CMD_DLSTART);
     put(DL_CLEAR_RGB(0));
@@ -1291,11 +1241,14 @@ void og_draw(struct own *s)
         put(0x29000000u);                                               /* BITMAP_SIZE_H */
         put(DL_RGB(s->tint));                                           /* (0.6.6 : la température) */
         put(0x1f000001u);                                               /* BEGIN(BITMAPS) */
-        put(DL_V(u ? UI_X0 : (320 - (int)OG_W) / 2, 0));
+        put(DL_V(u ? 0 : (320 - (int)OG_W) / 2, 0));
         put(DL_END);
     }
-    if (u) {                                                            /* (0.6.6) 5 colonnes : rien d'autre */
-        og_layout(s, u);
+    if (u) {                                                            /* (0.6.6) la bande de droite, le zoom */
+        put(DL_RGB(s->tint));
+        bmp(3, SIDE_RAMG, 7 /* RGB565 */, SIDE_W * 2, SIDE_W, OG_H, 0, SIDE_W, OG_H, (int)OG_W, 0, 256);
+        if (og_zoom(s, u))
+            s->dirty = 1;                       /* (l'animation : une image de plus) */
     } else if (h && h->abi >= 4 && band_ok(h, (u32)h->bands)) {         /* bandes de l'invité */
         /* (0.6.5) bande de droite « en cases » : bands[8] commence par l'octet 1. Alors 4 cases au fond clair
          * (étiquette bands[8 + 2c], valeur bands[9 + 2c], c = 0..3 ; vides = case réservée) et ni PIC ni le

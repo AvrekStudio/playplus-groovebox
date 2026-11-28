@@ -170,9 +170,10 @@ def main():
         txt = texts(vp)
         check('matrice lue sur la carte (map_state « SD »)', bytes(vp.mu.mem_read(app_render_addr('map_state'), 2)) == b'SD',
               repr(bytes(vp.mu.mem_read(app_render_addr('map_state'), 4))))
-        check('5 colonnes (0.6.6) : VOL et BPM dans la colonne claire, sans bandes ni charge CPU',
-              'VOL' in txt and 'BPM' in txt and 'PIC' not in txt and 'CPU' not in txt and 'Pot1' not in txt,
-              str(sorted(set(txt)))[:300])
+        side = bytes(vp.eve.mem[0x5C800:0x5C800 + 80 * 240 * 2])
+        check('écran 320 x 240 (0.6.7) : la bande de droite de LOOM dans la RAM_G (0x5C800), sans bandes ni charge CPU',
+              sum(1 for x in side if x) > 2000 and 'PIC' not in txt and 'CPU' not in txt and 'Pot1' not in txt,
+              '%d %s' % (sum(1 for x in side if x), str(sorted(set(txt)))[:200]))
         check('couleur de pad de map.json (r7 c17, pad libre de la matrice : rouge faible)',
               led(vp, 157)[0] > 0 and led(vp, 157)[1:] == (0, 0), str(led(vp, 157)))
         # un appel audio du Play+ (128 trames) = un rendu LOOM de 128 trames (0.6.1) : avant, un rendu de
@@ -389,14 +390,27 @@ def main():
         s.knob(7, -1, after_ms=500)                       # et synthé de nouveau
         check('ENGINE : sample puis le synthé d\'avant', e3s == 6 and vp.mu.mem_read(pj + 58 + 336 * 2, 1)[0] == e3,
               '%d %d %d' % (e3, e3s, vp.mu.mem_read(pj + 58 + 336 * 2, 1)[0]))
-        ui_ = sym['pp_ui']                                 # pgi_ui : on +0, play, rec, vol, tint +4, zoom +5, zx..zh +6
+        ui_ = sym['pp_ui']                                 # pgi_ui : on +0, tint +1, zoom +2, zx..zh +4, zseq +52
+        q0 = vp.mu.mem_read(ui_ + 52, 4)
         s.knob(11, 1, after_ms=60)                        # VEL : sa case grandit (zoom), puis revient
-        z1 = bytes(vp.mu.mem_read(ui_, 10))
+        z1 = bytes(vp.mu.mem_read(ui_, 8))
+        q1 = vp.mu.mem_read(ui_ + 52, 4)
+        zimg = bytes(vp.eve.mem[0x58000:0x58000 + 81 * 78 * 2])
         s.knob(11, -1, after_ms=900)
-        z2 = vp.mu.mem_read(ui_ + 5, 1)[0]
-        check('zoom : la case tournée (VEL, rangée 3 colonne 2) grandit puis revient',
-              z1[0] == 1 and z1[5] == 1 and z1[6:10] == bytes([62, 154, 54, 52]) and z2 == 0, '%s %d' % (z1.hex(), z2))
-        check('température neutre par défaut (10)', z1[4] == 10, str(z1[4]))
+        z2 = vp.mu.mem_read(ui_ + 2, 1)[0]
+        check('zoom : la case tournée (VEL, rangée 3 colonne 2) grandit (image nette envoyée) puis revient',
+              z1[0] == 1 and z1[2] == 1 and z1[4:8] == bytes([75, 154, 54, 52]) and q1 != q0 and
+              sum(1 for x in zimg if x) > 3000 and z2 == 0, '%s %d %d' % (z1.hex(), sum(1 for x in zimg if x), z2))
+        check('température neutre par défaut (10)', z1[1] == 10, str(z1[1]))
+        tp4 = sym['pats'] + (3 * 8 + 0) * 812              # T4, vide : VEL sans trig = la vélocité des prochains
+        s.pad(3, 16, after_ms=300)
+        s.knob(11, -20, after_ms=300)
+        s.pad(0, 0, after_ms=300)
+        v4 = vp.mu.mem_read(tp4 + 4, 1)[0]
+        s.pad(0, 0, after_ms=300)
+        s.knob(11, 20, after_ms=200)
+        s.pad(2, 16, after_ms=300)                        # (T3 de nouveau)
+        check('sans trig, VEL règle les prochains trigs (80)', v4 == 80, str(v4))
         t0 = vp.mu.mem_read(pj + 20, 2)
         s.knob(9, 3, after_ms=300)                        # le tempo sous le master
         t1 = vp.mu.mem_read(pj + 20, 2)
@@ -453,8 +467,8 @@ def main():
         s.tap(9, after_ms=300)                            # SEQ : Steps
         vp.eve.cmd_log.clear()
         s.run_ms(400)
-        check('bande de droite en cases : pas de dernier bouton (B9) ni de PIC', 'B9 ^' not in texts(vp) and
-              'BPM' in texts(vp), str(sorted(set(texts(vp))))[:200])
+        check('écran de LOOM : pas de dernier bouton (B9) ni de PIC', 'B9 ^' not in texts(vp) and 'PIC' not in texts(vp),
+              str(sorted(set(texts(vp))))[:200])
         pend = [vp.r32(st + O['pend'] + 4 * i) for i in range(8)]
         check('image envoyée par tranches : plus de rangée en attente', not any(pend), str([hex(x) for x in pend]))
         # LOOM non modifié : accélération coupée et encodeur = ALGORITHM dans une liste SEL, par notre couche
@@ -585,7 +599,7 @@ def main():
         for _ in range(4):                                # neutre -> WARM 4
             s.turn(-1, after_ms=120)
         s.run_ms(300)
-        tint = vp.mu.mem_read(sym['pp_ui'] + 4, 1)[0]
+        tint = vp.mu.mem_read(sym['pp_ui'] + 1, 1)[0]
         sysb = obj_named('sys.bin')
         check('COLOR TEMP WARM 4 : pgi_ui.tint 6, gardé dans sys.bin', tint == 6 and sysb is not None and sysb[3:4] == b'\x07',
               '%d %r' % (tint, sysb))
