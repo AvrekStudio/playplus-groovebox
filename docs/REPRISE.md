@@ -53,7 +53,11 @@
 | Avrek OS 0.6.5 (bande de droite en cases) | `feat/steps-colonne-globale` | à confirmer sur la machine |
 | Avrek OS 0.6.6 (ABI 7 : 5 colonnes, zoom, température) | `feat/layout-5-colonnes` | à confirmer sur la machine |
 
-## Le fork de LOOM (fusion)
+## Le fork de LOOM (fusion) — GELÉ depuis le 28/11
+
+**Gelé** : LOOM est de nouveau construit depuis l'original (`guest/loom/build_loom.py`, `~/src/fm1-loom`). Le fork reste
+pour mémoire ; on n'y revient qu'avec le document de conception du firmware Play+ (voir JOURNAL, 28/11 22 h 15).
+
 
 **`AvrekStudio/avrek-loom`** (privé, GPL-3.0, créé le 27/11/2026) : LOOM-8 avec son historique (`upstream` =
 charlesvestal/fm1-loom, commit `22d9613`) + notre couche Play+ dans `playplus/` + `PLAYPLUS.md`. C'est là qu'on
