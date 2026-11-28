@@ -1271,4 +1271,15 @@ Retours du propriétaire après essai des 9 firmwares :
   **Pas de variable statique dans l'hôte** (lien refusé) : l'état du zoom est dans `struct own`. À vérifier sur la
   machine : alignement des touches du bas sur les boutons, liseré du zoom (au virtuel, seuls les bords haut et gauche
   se voient), polices ROM 26 / 28 de la colonne claire.
+- **28/11, 23 h 30 : étude « une rangée = une piste autonome, façon Digitakt » (pistes sample).** Au Play+ virtuel
+  (`cfw/tests/probe_steps.py`, `probe_steps2.py`, cible base) :
+  - un pas sample fait 42 o (vtable, 16 paramètres en s16/u8 ; volume +4, pan +6, filtre +8, ..., End +20, bit depth
+    +30, note +31, dossier +32) et un **masque u16 à +38 : les paramètres « à lui »** (getParam rend faux pour un bit
+    à 0). Le format sait donc déjà qu'un pas n'a pas sa propre valeur ;
+  - poser un pas copie le work step (sélection +0x7c pour le sample, +0x80 pour le MIDI) **avec le masque 0xffff** :
+    d'où l'effet tracker. Potard sans pas tenu = le work step seul ; pas tenu + potard = ce pas ;
+  - le work step MIDI n'a que volume, pan, note, sample, start, end (masque 0x0e43) : les pas MIDI vivent déjà avec
+    des paramètres absents ;
+  - **inconnu** : ce que la lecture joue pour un paramètre sample absent. Mesure pas encore faite : la lecture n'a pas
+    démarré au virtuel dans la sonde (à reprendre comme les tests de FreePlay, vdev_mod.py).
 
