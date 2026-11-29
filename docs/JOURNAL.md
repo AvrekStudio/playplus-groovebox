@@ -1323,4 +1323,8 @@ Retours du propriétaire après essai des 9 firmwares :
 - **29/11, soir (0.7.4)** : sur Patterns, View ouvrait le clavier vertical de Polyend dans le bloc (vu sur la machine).
   En groupe sample, View ne fait plus rien hors de la grille de Polyend (Patterns, Perform = bouton 9 / B9, toute autre
   page de pads) ; chroma <-> mutes seulement depuis la grille. `vdev_own_chroma` 11/11.
+- **29/11, soir (0.7.5)** : trig preview (demande du propriétaire) : sur chroma, un pas tenu + Play fait sonner ce pas
+  tel quel (copie du pas, `fw_preview_on`, relâché avec Play par `fw_preview_off`) ; Play (bouton 8) ne touche alors
+  pas au séquenceur (appui, maintien et relâchement gardés : `pv_play`). Sans pas tenu, Play est à Polyend.
+  `vdev_own_keys` 5/5 (crête 5969, séquenceur arrêté).
 

@@ -45,6 +45,7 @@ typedef void (*ev_fn)(void *, u32, u32, u32);
 #define PV_GROUP 0xe8
 #define BTN_VIEW 11
 #define BTN_SHIFT 10
+#define BTN_PLAY 8
 #define KB_BASE 48                      /* la 1re blanche (C3 de Polyend : 60 = la hauteur du sample) */
 
 static ev_fn orig(struct own *s, u32 k) { return ((const ev_fn *)s->orig_vt)[k]; }
@@ -247,6 +248,29 @@ static void pv_button(void *l, u32 a, u32 b, u32 c)
         } else if (b == 1)
             s->pv_view = 0;
         return;                                 /* View : à nous, pas à Polyend (son clavier) */
+    }
+    /* (0.7.5) trig preview : sur chroma, un pas tenu + Play : le pas sonne tel quel (sample, note, p-locks), une fois
+     * par appui ; Play ne lance ni n'arrête le séquenceur (appui, maintien, relâchement à nous). Même pré-écoute que le
+     * clavier (fw_preview_on sur une copie du pas, relâchée avec Play). Sans pas tenu, Play est à Polyend. */
+    if (a == BTN_PLAY && (s->pv_play || (b == 0 && s->pv_on && grid_mode(s) && (s->pv_held[0] || s->pv_held[1])))) {
+        void *seq = PTR(APP, 0x10);
+        if (b == 0) {
+            void *t = track(s->pv_trk), *st = 0;
+            u32 k;
+            for (k = 0; k < 64 && !st; k++)
+                if (s->pv_held[k >> 5] >> (k & 31) & 1u)
+                    st = step(t, k);
+            s->pv_play = 1;
+            if (st && seq) {
+                copy((u8 *)s->pv_step, (const u8 *)st, 44);
+                fw_preview_on(seq, s->pv_step);
+            }
+        } else if (b == 1) {
+            s->pv_play = 0;
+            if (seq)
+                fw_preview_off(seq, s->pv_step, (u32)note_of(s->pv_step));
+        }
+        return;
     }
     /* (0.7.4) View sur une autre page de pads de Polyend (Patterns, Audio...), groupe sample : rien. Polyend y ouvrait
      * son clavier vertical dans le bloc (vu sur la machine, 29/11) ; chroma <-> mutes seulement depuis la grille. */
