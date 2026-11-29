@@ -49,6 +49,12 @@ typedef void (*ev_fn)(void *, u32, u32, u32);
 
 static ev_fn orig(struct own *s, u32 k) { return ((const ev_fn *)s->orig_vt)[k]; }
 static int audio_group(void) { return APP && U8(APP, PV_GROUP) == 0; }
+/* (0.7.3) Polyend sur sa grille de pads (pas sur Patterns ou une autre page) : son mode de pads courant
+ * *(app+0x24ec) (= app+0x38+0x24b4) est celui relevé à l'installation. Relevé au virtuel (probe_chroma.py) : grille
+ * 0x2003b4e0 ; le bouton Patterns (2) le passe à 0x2003b7b8, le bouton 9 à 0x2003b828. Chroma n'a la main que sur la
+ * grille : sinon (bug des pads figés, 29/11) nos pas arrivaient à la page Patterns, qui n'en faisait rien. */
+#define PV_MODE 0x24ec
+static int grid_mode(struct own *s) { return s->pv_grid && U32(APP, PV_MODE) == s->pv_grid; }
 static void *track(u32 t)
 {
     void *pv = PTR(APP, 0xc0);
@@ -129,7 +135,7 @@ static void set_on(struct own *s, u32 on)
 int piste_owns(u32 i)
 {
     struct own *s = own();
-    return s && !s->active && s->pv_on && i < 160;
+    return s && !s->active && s->pv_on && i < 160 && grid_mode(s);
 }
 
 /* une touche du clavier (rangée 6 ou 7, colonne c) : la note, -1 aucune */
@@ -151,10 +157,11 @@ static void pv_pad(void *l, u32 a, u32 b, u32 c)
 {
     struct own *s = own();
     u32 r = a / 20, col = a % 20;
-    if (!s || !s->pv_on || a >= 160) {
-        /* (29/11) la grille d'origine de Polyend, pistes sample : les 16 colonnes ne touchent plus aux pas (on ne les
-         * pose et ne les modifie que dans le mode « une piste ») ; le bloc et le groupe MIDI restent à Polyend */
-        if (s && a < 160 && col < 16 && audio_group())
+    if (!s || !s->pv_on || a >= 160 || !grid_mode(s)) {
+        /* (29/11) la grille d'origine de Polyend (mutes), pistes sample : les 16 colonnes ne touchent plus aux pas (on
+         * ne les pose et ne les modifie que dans chroma) ; le bloc et le groupe MIDI restent à Polyend. (0.7.3) Sur sa
+         * grille seulement : sur Patterns ou une autre page de Polyend, tous les pads sont à lui. */
+        if (s && !s->pv_on && a < 160 && col < 16 && audio_group() && grid_mode(s))
             return;
         if (s)
             orig(s, 0)(l, a, b, c);
@@ -230,7 +237,7 @@ static void pv_button(void *l, u32 a, u32 b, u32 c)
         return;
     if (a == BTN_SHIFT)
         s->pv_shift = (u8)(b != 1);
-    if (a == BTN_VIEW && (s->pv_view || (b == 0 && !s->pv_shift && audio_group()))) {
+    if (a == BTN_VIEW && (s->pv_view || (b == 0 && !s->pv_shift && audio_group() && grid_mode(s)))) {
         if (b == 0) {
             s->pv_view = 1;
             if (!s->pv_on && !s->pv_wsok) {     /* (la 1re fois : la piste 1, son pas modèle actuel) */
@@ -243,19 +250,60 @@ static void pv_button(void *l, u32 a, u32 b, u32 c)
     }
     orig(s, 1)(l, a, b, c);
 }
-/* Track Length / Play Mode (potard 11, index 10) : Polyend l'applique aux pistes choisies par sa colonne Select (un
- * appui la choisit, un autre la rend ; probe_steps5.py). Sans pas tenu, la piste du mode seule choisie le temps du cran. */
+/* (0.7.3) potards de chroma, sans pas tenu, sur la piste du bloc (demande du 29/11). Index = n° du potard - 1 (1 en
+ * haut à gauche, 15 en bas à droite ; écran de Polyend relevé au virtuel, probe_knobs.py) :
+ *   3 Sample / Folder, 4 Reverb / Delay, 7 Volume / Panning, 8 Start / End, 9 Overdrive / Bit Depth,
+ *   12 Filtre / Résonance, 13 Attack / Decay : Polyend règle le pas modèle de la piste ; chaque paramètre qui a changé
+ *   (ancienne valeur v, nouvelle w) passe aussi aux 64 pas de la piste qui avaient v. Un pas qui a une autre valeur a un
+ *   p-lock (réglé à la main, pas tenu + potard) : il la garde.
+ *   11 Track Length / Play Mode, 15 Move / Micromove : Polyend les applique aux pistes choisies par sa colonne Select
+ *   (probe_steps5.py, probe_knobs.py) : la piste du mode seule choisie le temps du cran, puis l'ancienne sélection. */
+#define PV_ALLSTEPS ((1u << 2) | (1u << 3) | (1u << 6) | (1u << 7) | (1u << 8) | (1u << 11) | (1u << 12))
+#define PV_BYSELECT ((1u << 10) | (1u << 14))
+static void getp_all(void *st, s16 *v)
+{
+    u32 i;
+    for (i = 0; i < 16; i++) {
+        v[i] = 0;
+        VFN(st, 0x18, u32, u32, s16 *)(st, i, &v[i]);
+    }
+}
 static void pv_knob(void *l, u32 a, u32 b, u32 c)
 {
     struct own *s = own();
     if (!s)
         return;
-    if (s->pv_on && a == 10 && !s->pv_held[0] && !s->pv_held[1]) {
-        u32 m = U8(APP, PV_SELMASK);            /* (0.7.2) la piste du mode seule choisie le temps du cran */
-        sel_set(s, l, 1u << s->pv_trk);
-        orig(s, 2)(l, a, b, c);
-        sel_set(s, l, m);
-        return;
+    if (s->pv_on && grid_mode(s) && a < 16 && !s->pv_held[0] && !s->pv_held[1]) {
+        if (PV_BYSELECT >> a & 1u) {
+            u32 m = U8(APP, PV_SELMASK);
+            sel_set(s, l, 1u << s->pv_trk);
+            orig(s, 2)(l, a, b, c);
+            sel_set(s, l, m);
+            return;
+        }
+        if (PV_ALLSTEPS >> a & 1u) {
+            void *ws = PTR(APP, 0xe0), *t = track(s->pv_trk);
+            s16 o[16], w[16], v;
+            u32 i, k;
+            if (!ws || !t) {
+                orig(s, 2)(l, a, b, c);
+                return;
+            }
+            getp_all(ws, o);
+            orig(s, 2)(l, a, b, c);
+            getp_all(ws, w);
+            for (i = 0; i < 16; i++) {
+                if (o[i] == w[i])
+                    continue;
+                for (k = 0; k < 64; k++) {
+                    void *st = step(t, k);
+                    v = 0;
+                    if (st && (VFN(st, 0x18, u32, u32, s16 *)(st, i, &v) & 0xff) && v == o[i])
+                        VFN(st, 0x10, void, u32, u32)(st, i, (u32)(int)w[i]);
+                }
+            }
+            return;
+        }
     }
     orig(s, 2)(l, a, b, c);
 }
@@ -267,6 +315,7 @@ const ev_fn piste_listener_vt[5] = {pv_pad, pv_button, pv_knob, pv_touch, pv_enc
 void piste_install(struct own *s)
 {
     s->pv_on = 0;
+    s->pv_grid = U32(APP, PV_MODE);             /* (Polyend sur sa grille quand on lui rend la main) */
     *(const ev_fn *volatile *)fw_input_listener = piste_listener_vt;
 }
 
@@ -287,6 +336,15 @@ void piste_tick(struct own *s)
     if (!audio_group()) {
         set_on(s, 0);
         return;
+    }
+    if (!grid_mode(s)) {                        /* (0.7.3) Polyend montre une autre page : chroma en retrait */
+        s->pv_susp = 1;
+        return;
+    }
+    if (s->pv_susp) {                           /* de retour : nos LED redessinées (Polyend a écrit par-dessus) */
+        s->pv_susp = 0;
+        for (i = 0; i < 160; i++)
+            s->pv_led[i] = 0;
     }
     if (fw_millis - s->pv_ms < 33)
         return;

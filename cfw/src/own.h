@@ -109,6 +109,8 @@ struct own {
     u8 pv_ws[8][40];                    /* le pas modèle (work step) de chaque piste, octets 4..43 */
     u32 pv_ms;                          /* dernière mise à jour des LED */
     u32 pv_step[12];                    /* (0.7.2) le pas que fait sonner le clavier : copie du pas source, note changée */
+    u32 pv_grid;                        /* (0.7.3) le mode de pads « grille » de Polyend (*(app+0x24ec) à l'installation) */
+    u8 pv_susp;                         /* (0.7.3) chroma en retrait : Polyend montre une autre page de pads (Patterns...) */
 };
 
 /* Menu d'allumage : n invités (*.pgi de /Guests), puis « Boucle de test », puis « Play+ d'origine ». */
