@@ -9,6 +9,7 @@ Main rendue au Play+ d'origine (Shift + B6 tenus 2 s depuis le menu d'allumage),
   * la piste 3 choisie : un pas (rangée 1, colonne 1) pose le pas 1 de la piste 3, pas de la piste 1 ;
   * pas modèle par piste : le volume réglé sur la piste 3 n'est pas celui de la piste 1, et revient avec la piste 3 ;
   * clavier : pas tenu + touche (rangée 8, colonne 3 : E3 = 52) donne sa note au pas ;
+  * grille d'origine (pistes sample) : les 16 colonnes ne posent plus de pas ; bloc, colonnes 17 à 19 éteintes ;
   * groupe MIDI (Shift + Patterns) : View reste à Polyend.
 
 usage: vdev_own_view.py <image.ppf>"""
@@ -78,9 +79,14 @@ def main():
 
     d = os.path.join(work_dir(), 'shots')
     os.makedirs(d, exist_ok=True)
+    s.pad(0, 5, hold_ms=40, after_ms=300)                 # grille d'origine : un pad ne pose plus de pas
+    check('grille d’origine (pistes sample) : un pad de la grille ne pose pas de pas', on(0, 5) == 0, str(on(0, 5)))
     s.tap(11, hold_ms=40, after_ms=300)                   # View
     check('View : le mode « une piste » (colonne 20 : piste 1 en vert vif, piste 2 faible)',
           led(vp, 19) == (0, 0xd0, 0x40) and led(vp, 39) == (0, 0x20, 0x08), '%s %s' % (led(vp, 19), led(vp, 39)))
+    s.pad(0, 16, hold_ms=40, after_ms=300)                # colonne 17 (Mute de Polyend) : sans effet
+    check('bloc, colonnes 17 à 19 éteintes', all(led(vp, r * 20 + c) == (0, 0, 0) for r in range(8) for c in (16, 17, 18)),
+          str([led(vp, r * 20 + 16) for r in range(8)]))
     check('rangées 7-8 : le clavier (C3 chaud), rangée 5 éteinte', led(vp, 140) == (0x40, 0x38, 0x20) and led(vp, 80) == (0, 0, 0),
           '%s %s' % (led(vp, 140), led(vp, 80)))
     s.pad(0, 3, hold_ms=40, after_ms=300)                 # rangée 1, colonne 4 : le pas 4 de la piste 1
