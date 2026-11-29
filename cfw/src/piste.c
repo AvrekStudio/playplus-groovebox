@@ -5,7 +5,9 @@
  *   - rangées 1 à 4 (16 colonnes) : les 64 pas de la piste choisie, 16 par rangée ;
  *   - rangées 5 et 6 : éteintes ;
  *   - rangées 7 et 8 : un clavier chromatique, blanches en bas (C3 à D5), noires au-dessus de la blanche qui suit ;
- *   - bloc, colonne 20 (la plus à droite) : le choix de la piste, 1 en haut à 8 en bas ; colonnes 17 à 19 : Polyend.
+ *   - bloc, colonne 20 (la plus à droite) : le choix de la piste, 1 en haut à 8 en bas ; colonnes 17 à 19 :
+ *     éteintes et sans effet pour l'instant (29/11).
+ * Dans la grille d'origine de Polyend (l'autre layout de View), les 16 colonnes ne touchent plus aux pas (29/11).
  * Une piste choisie = ses pas et son pas modèle (work step : ce que reçoit un pas posé, ce que règlent les potards
  * sans pas tenu) : on garde le pas modèle de chaque piste (pv_ws) et on l'échange au changement de piste.
  *
@@ -16,7 +18,7 @@
  * probe_steps4.py). Poser, effacer, tenir + potard, copier / coller : le code de Polyend, tel quel. Une touche du
  * clavier : un tour du potard Note (index 1, un cran = un demi-ton, probe_steps3.py) de l'écart entre la note voulue
  * et celle du pas tenu (sinon du pas modèle) : Polyend l'applique et la fait entendre comme d'habitude.
- * LED : les pads à nous (16 colonnes, colonne 20) sont écrits ici (fw_led_encode) ; les écritures de Polyend sur
+ * LED : les pads à nous (toute la grille et tout le bloc) sont écrits ici (fw_led_encode) ; les écritures de Polyend sur
  * eux sont ignorées (own.c cfw_own_led_set / cfw_own_led_blink, piste_owns). En sortant du mode, Polyend redessine
  * tout (vtable de son mode de pads : +0x2c pad, +0x30 colonne de côté ; notes FreePlay).
  * Adresses (application 0x20018c18 = fw_app_holder) : groupe audio / MIDI app+0xe8 (1 = MIDI, probe_steps3), vue du
@@ -99,11 +101,11 @@ static void set_on(struct own *s, u32 on)
         repaint_stock();
 }
 
-/* les pads à nous quand le mode est là : les 16 colonnes et la colonne 20 */
+/* les pads à nous quand le mode est là : tous (les colonnes 17 à 19 du bloc restent éteintes) */
 int piste_owns(u32 i)
 {
     struct own *s = own();
-    return s && !s->active && s->pv_on && i < 160 && (i % 20 < 16 || i % 20 == 19);
+    return s && !s->active && s->pv_on && i < 160;
 }
 
 /* une touche du clavier (rangée 6 ou 7, colonne c) : la note, -1 aucune */
@@ -126,14 +128,16 @@ static void pv_pad(void *l, u32 a, u32 b, u32 c)
     struct own *s = own();
     u32 r = a / 20, col = a % 20;
     if (!s || !s->pv_on || a >= 160) {
+        /* (29/11) la grille d'origine de Polyend, pistes sample : les 16 colonnes ne touchent plus aux pas (on ne les
+         * pose et ne les modifie que dans le mode « une piste ») ; le bloc et le groupe MIDI restent à Polyend */
+        if (s && a < 160 && col < 16 && audio_group())
+            return;
         if (s)
             orig(s, 0)(l, a, b, c);
         return;
     }
-    if (col >= 16 && col < 19) {                /* Mute, Solo, Variation : Polyend, rangée = piste */
-        orig(s, 0)(l, a, b, c);
+    if (col >= 16 && col < 19)                  /* colonnes 17 à 19 du bloc : éteintes, sans effet (29/11) */
         return;
-    }
     if (col == 19) {                            /* le choix de la piste */
         if (b == 0 && r != s->pv_trk)
             select_track(s, r);
@@ -280,6 +284,9 @@ void piste_tick(struct own *s)
             }
             led(s, r * 20 + c, rgb);
         }
-    for (r = 0; r < 8; r++)                     /* le choix de la piste : vert (le groupe audio de Polyend) */
+    for (r = 0; r < 8; r++) {                   /* le bloc : 17 à 19 éteintes ; 20 le choix de la piste, en vert */
+        for (c = 16; c < 19; c++)
+            led(s, r * 20 + c, 0);
         led(s, r * 20 + 19, r == s->pv_trk ? 0x00d040u : 0x002008u);
+    }
 }

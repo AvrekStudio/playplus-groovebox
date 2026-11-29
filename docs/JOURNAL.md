@@ -1285,4 +1285,8 @@ Retours du propriétaire après essai des 9 firmwares :
   (*(app+0xe0)) : le cas favorable pour le modèle Digitakt (reste : un pas modèle par piste, et poser sans verrous).
   Piège du vérificateur : il refuse des littéraux comme 0x060606, 0x080c20, 0x61600 (pris pour des adresses) ;
   prendre une autre valeur. La caverne de code (16 Ko) est pleine : la mise en page 5 colonnes de 0.6.6 sort.
+- **29/11, matin (0.7.1)** : demandes du propriétaire. Mode « une piste » : colonnes 17 à 19 du bloc éteintes et sans
+  effet (seule la 20 sert : le choix de la piste). Grille d'origine de Polyend (l'autre layout de View), pistes
+  sample : les 16 colonnes ne posent ni ne modifient plus aucun pas ; le bloc, les boutons et les potards restent à
+  Polyend. `vdev_own_view` 14/14, cible own 8/8.
 
