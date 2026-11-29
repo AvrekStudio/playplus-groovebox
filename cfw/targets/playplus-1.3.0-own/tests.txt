@@ -6,3 +6,4 @@ vdev_own_felucca
 vdev_own_banc
 vdev_own_maj
 vdev_own_view
+vdev_own_keys

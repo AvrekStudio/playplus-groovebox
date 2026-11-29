@@ -109,3 +109,5 @@ fw_tgt_set             = 0x6010dd81; /* (target, mask, value) */
 fw_inst_vt_sample      = 0x600892e4; /* sample instrument vtable */
 fw_menu_build_cc       = 0x600e7cf9; /* (ctx, menu, channel): a channel's 8 CC rows (MIDI > CC Mapping) */
 fw_step_toggle         = 0x600de6f1; /* (selection, track, step): as a step pad: default step + on, or off */
+fw_preview_on          = 0x60108f19; /* (AvrekStudio, 29/11) (séquenceur 0x2001e30c, pas) : fait sonner le pas sur une voix de pré-écoute (celle qui le joue déjà, sinon une libre) ; appelée par le clavier de View de Polyend (0x6010931c) après avoir mis la note sur le pas modèle ; tracé au virtuel, probe_keys.py */
+fw_preview_off         = 0x60108f9d; /* (AvrekStudio, 29/11) (séquenceur, pas, note) : relâche la voix de pré-écoute qui joue ce pas (relâchement d'une touche, 0x6010928c) */

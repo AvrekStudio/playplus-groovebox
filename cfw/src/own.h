@@ -108,6 +108,7 @@ struct own {
     u32 pv_led[160];                    /* couleur écrite pour chaque pad (0x1000000 | rgb ; 0 = à écrire) */
     u8 pv_ws[8][40];                    /* le pas modèle (work step) de chaque piste, octets 4..43 */
     u32 pv_ms;                          /* dernière mise à jour des LED */
+    u32 pv_step[12];                    /* (0.7.2) le pas que fait sonner le clavier : copie du pas source, note changée */
 };
 
 /* Menu d'allumage : n invités (*.pgi de /Guests), puis « Boucle de test », puis « Play+ d'origine ». */
