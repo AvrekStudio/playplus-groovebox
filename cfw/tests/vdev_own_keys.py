@@ -5,9 +5,8 @@ sortie du mode redessine le bloc de Polyend tout de suite, la piste choisie gard
 Carte avec un WAV (un la de 1 s, chargé en sample 1), main rendue au Play+ d'origine (Shift + B6 tenus 2 s), puis :
   * View (mode « une piste ») : une touche du clavier (rangée 8) fait du son ; au repos, silence ;
   * trig preview (0.7.5) : un pas tenu + Play : du son, et le séquenceur ne démarre pas ;
-  * la piste 3 choisie, View : retour à la grille de Polyend ; le bloc est redessiné sans appui sur Shift et la piste 3
-    y est la seule choisie (colonne Select, octet app + 0x70). (Un appui sur Shift, ensuite, efface la sélection :
-    c'est Polyend.)
+  * View ne fait rien (0.7.9 : plus de page mutes ; avant, la sortie redessinait le bloc de Polyend avec la piste
+    choisie dans Select).
 
 usage: vdev_own_keys.py <image.ppf>"""
 import math
@@ -72,8 +71,8 @@ def main():
             p = max(p, max(abs(x) for x in v))
         return p
 
-    s.tap(11, hold_ms=40, after_ms=300)                   # View : le mode « une piste »
-    check('View : le mode « une piste » (colonne 20 : piste 1 en vert vif)', led(vp, 19) == (0, 0xd0, 0x40), str(led(vp, 19)))
+    s.tap(11, hold_ms=40, after_ms=300)                   # (View : rien)
+    check('chroma (colonne 20 : piste 1 en vert vif)', led(vp, 19) == (0, 0xd0, 0x40), str(led(vp, 19)))
     s.run_ms(1500)
     calm = peak(150)
     vp.inputs.pad(7, 4, 0)                                # rangée 8, colonne 5 : G3
@@ -97,14 +96,8 @@ def main():
     check('trig preview : pas tenu + Play, le pas sonne (crête %d) et le séquenceur reste arrêté' % pk, pk > 1000 and not playing,
           '%d %d' % (pk, playing))
     s.pad(0, 2, hold_ms=40, after_ms=300)                 # (effacé)
-    s.pad(2, 19, hold_ms=40, after_ms=300)                # la piste 3
-    s.tap(11, hold_ms=40, after_ms=400)                   # View : la grille de Polyend
-    bloc = [led(vp, r * 20 + c) for r in range(8) for c in range(16, 20)]
-    dim, lit = (10, 25, 9), (106, 255, 93)                # (couleurs du bloc de Polyend, relevées au virtuel)
-    check('sortie du mode : le bloc de Polyend est redessiné tout de suite, la piste 3 choisie (Select)',
-          all(bloc[k] == (lit if k == 2 * 4 + 3 else dim) for k in range(32)), str(bloc))
-    check('seule la piste 3 est choisie dans Polyend (app + 0x70 = 4)', vp.mu.mem_read(0x20018c18 + 0x70, 1)[0] == 4,
-          str(vp.mu.mem_read(0x20018c18 + 0x70, 1)[0]))
+    s.tap(11, hold_ms=40, after_ms=400)                   # View : rien (0.7.9, plus de page mutes)
+    check('View ne fait rien : chroma reste', led(vp, 19) == (0, 0xd0, 0x40), str(led(vp, 19)))
     return check.done()
 
 

@@ -99,19 +99,6 @@ static void select_track(struct own *s, u32 t)
     s->pv_held[0] = s->pv_held[1] = 0;
 }
 
-static void repaint_stock(void)                 /* Polyend redessine ses pads (sortie du mode) */
-{
-    void *m = PTR(APP, 0x38 + 0x24b4);
-    u32 r, c;
-    if (!m)
-        return;
-    for (r = 0; r < 8; r++) {
-        for (c = 0; c < 16; c++)
-            VFN(m, 0x2c, void, u32, u32)(m, r, c);
-        for (c = 16; c < 20; c++)
-            VFN(m, 0x30, void, u32, u32, u32)(m, r, c, 0);
-    }
-}
 static void set_on(struct own *s, u32 on)
 {
     u32 i;
@@ -121,8 +108,8 @@ static void set_on(struct own *s, u32 on)
     s->pv_keys = 0;
     for (i = 0; i < 160; i++)
         s->pv_led[i] = 0;
-    if (!on) {
-        repaint_stock();
+    if (!on) {                                  /* (0.7.9 : le redessin un pad à un pad, vt +0x2c / +0x30 du mode de pads,
+                                                 * retiré faute de place : l'appui Shift ci-dessous redessine tout) */
         /* (0.7.2) un appui sur Shift (appuyé, lâché) : Polyend redessine son bloc (sa colonne de côté +0x30 ne suffit
          * pas, le propriétaire a vu le bloc ne se remettre qu'après Shift) ; puis la grille de Polyend garde la piste du
          * mode : elle seule choisie dans sa colonne Select (vdev_own_keys.py) */
@@ -242,11 +229,8 @@ static void pv_button(void *l, u32 a, u32 b, u32 c)
         s->pv_shift = (u8)(b != 1);
     if (a == BTN_VIEW && (s->pv_view || (b == 0 && !s->pv_shift && audio_group() && grid_mode(s)))) {
         if (b == 0) {
-            s->pv_view = 1;
-            if (!s->pv_on && !s->pv_wsok) {     /* (la 1re fois : la piste 1, son pas modèle actuel) */
-                s->pv_trk = 0;
-            }
-            set_on(s, !s->pv_on);
+            s->pv_view = 1;                     /* (0.7.9) la page mutes est retirée (demande du 29/11, à revoir) : View
+                                                 * ne fait plus rien en groupe sample ; chroma s'allume seul (piste_tick) */
         } else if (b == 1)
             s->pv_view = 0;
         return;                                 /* View : à nous, pas à Polyend (son clavier) */
@@ -339,9 +323,10 @@ static void pv_knob(void *l, u32 a, u32 b, u32 c)
     }
     orig(s, 2)(l, a, b, c);
 }
-static void pv_touch(void *l, u32 a, u32 b, u32 c) { struct own *s = own(); if (s) orig(s, 3)(l, a, b, c); }
-static void pv_enc(void *l, u32 a, u32 b, u32 c) { struct own *s = own(); if (s) orig(s, 4)(l, a, b, c); }
-const ev_fn piste_listener_vt[5] = {pv_pad, pv_button, pv_knob, pv_touch, pv_enc};
+/* (0.7.9) toucher et encodeur : directement ceux de Polyend (table 0x6007b27c [3], [4] ; place dans la caverne) */
+extern void fw_in_track(void *, u32, u32, u32);
+extern void fw_in_encoder(void *, u32, u32, u32);
+const ev_fn piste_listener_vt[5] = {pv_pad, pv_button, pv_knob, fw_in_track, fw_in_encoder};
 
 /* (give_back) nos contrôles devant ceux de Polyend */
 void piste_install(struct own *s)
@@ -372,6 +357,48 @@ static int plocked(void *st, const s16 *wsv)
     }
     return 0;
 }
+/* (0.7.9) le sample par défaut de chaque piste, comme sur une Digitakt (demande du 29/11) : la piste t reçoit le
+ * sample t de la pool (l'ordre de chargement, tous dossiers), dossier « All », dans son pas modèle (celui de Polyend
+ * pour la piste du mode, pv_ws pour les autres). Une fois par piste (pv_sset) : un choix fait ensuite au potard 3
+ * n'est pas écrasé ; remis à zéro quand la pool se vide (nouveau projet). Chez Polyend, sans ça, une piste n'a pas de
+ * sample tant qu'aucun pas n'y est posé (vu par le propriétaire). Champs du pas relevés au virtuel
+ * (probe_samplepiste.py) : sample (paramètre 9) à l'octet 28, dossier (15) à l'octet 32, 0xff = « All ». */
+#define ST_SAMPLE 28
+#define ST_FOLDER 32
+static int sample_exists(u8 *pool, u32 i)
+{
+    u8 *e = (u8 *)PTR(pool, 4);
+    return e && U32(e + 56 * i, 0) != U32(e + 56 * i, 4);
+}
+static void default_samples(struct own *s)
+{
+    u8 *pool = (u8 *)pool_obj(), *ws = (u8 *)PTR(APP, 0xe0);
+    u32 t;
+    if (!pool || !ws || fw_millis - s->pv_sms < 250)
+        return;
+    s->pv_sms = fw_millis;
+    if (!sample_exists(pool, 0)) {
+        s->pv_sset = 0;
+        return;
+    }
+    for (t = 0; t < 8; t++) {
+        if (s->pv_sset >> t & 1u || !sample_exists(pool, t))
+            continue;
+        if (t == s->pv_trk) {
+            ws[ST_SAMPLE] = (u8)t;
+            ws[ST_FOLDER] = 0xff;
+        } else {
+            if (!(s->pv_wsok >> t & 1u)) {      /* (pas encore de pas modèle à elle : celui de Polyend) */
+                copy(s->pv_ws[t], ws + 4, 40);
+                s->pv_wsok |= (u8)(1u << t);
+            }
+            s->pv_ws[t][ST_SAMPLE - 4] = (u8)t;
+            s->pv_ws[t][ST_FOLDER - 4] = 0xff;
+        }
+        s->pv_sset |= (u8)(1u << t);
+    }
+}
+
 /* (stock_loop, chaque tour) les LED du mode, 30 fois par seconde ; sortie si le groupe passe en MIDI */
 void piste_tick(struct own *s)
 {
@@ -379,6 +406,9 @@ void piste_tick(struct own *s)
     int wsok;
     void *t, *seq;
     u32 i, len, ph = 0xffffffffu, r, c;
+    default_samples(s);
+    if (!s->pv_on && audio_group() && grid_mode(s))
+        set_on(s, 1);                           /* (0.7.9) chroma est la seule page du groupe sample */
     if (!s->pv_on)
         return;
     if (!audio_group()) {

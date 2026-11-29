@@ -9,7 +9,7 @@ Main rendue au Play+ d'origine (Shift + B6 tenus 2 s depuis le menu d'allumage),
   * la piste 3 choisie : un pas (rangée 1, colonne 1) pose le pas 1 de la piste 3, pas de la piste 1 ;
   * pas modèle par piste : le volume réglé sur la piste 3 n'est pas celui de la piste 1, et revient avec la piste 3 ;
   * clavier : pas tenu + touche (rangée 8, colonne 3 : E3 = 52) donne sa note au pas ;
-  * grille d'origine (pistes sample) : les 16 colonnes ne posent plus de pas ; bloc, colonnes 17 à 19 éteintes ;
+  * (0.7.9) plus de page mutes : chroma s'allume seul, View ne fait rien ; bloc, colonnes 17 à 19 éteintes ;
   * page Audio (Shift + Patterns, l'autre groupe de pistes) : View ne fait rien (0.7.6).
 
 usage: vdev_own_view.py <image.ppf>"""
@@ -79,10 +79,9 @@ def main():
 
     d = os.path.join(work_dir(), 'shots')
     os.makedirs(d, exist_ok=True)
-    s.pad(0, 5, hold_ms=40, after_ms=300)                 # grille d'origine : un pad ne pose plus de pas
-    check('grille d’origine (pistes sample) : un pad de la grille ne pose pas de pas', on(0, 5) == 0, str(on(0, 5)))
-    s.tap(11, hold_ms=40, after_ms=300)                   # View
-    check('View : le mode « une piste » (colonne 20 : piste 1 en vert vif, piste 2 faible)',
+    check('chroma allumé tout seul (0.7.9 : plus de page mutes)', led(vp, 19) == (0, 0xd0, 0x40), str(led(vp, 19)))
+    s.tap(11, hold_ms=40, after_ms=300)                   # View : rien
+    check('View ne fait rien : chroma reste (colonne 20 : piste 1 en vert vif, piste 2 faible)',
           led(vp, 19) == (0, 0xd0, 0x40) and led(vp, 39) == (0, 0x20, 0x08), '%s %s' % (led(vp, 19), led(vp, 39)))
     s.pad(0, 16, hold_ms=40, after_ms=300)                # colonne 17 (Mute de Polyend) : sans effet
     check('bloc, colonnes 17 à 19 éteintes', all(led(vp, r * 20 + c) == (0, 0, 0) for r in range(8) for c in (16, 17, 18)),
@@ -125,9 +124,8 @@ def main():
     s.run_ms(300)
     check('pas tenu + touche E3 : sa note devient 52', getp(step(2, 0), 6) == 52, str(getp(step(2, 0), 6)))
     s.shot(os.path.join(d, 'own_view.png'))
-    s.tap(11, hold_ms=40, after_ms=300)                   # View : retour à la grille de Polyend
-    check('View encore : le mode s’éteint (plus de clavier en rangée 8)', led(vp, 140) != (0x40, 0x38, 0x20),
-          str(led(vp, 140)))
+    s.tap(11, hold_ms=40, after_ms=300)                   # View : rien
+    check('View encore : chroma reste (clavier en rangée 8)', led(vp, 140) == (0x40, 0x38, 0x20), str(led(vp, 140)))
     vp.inputs.button(10, 0)                               # groupe MIDI : Shift + Patterns
     s.run_ms(100)
     s.tap(2, hold_ms=60, after_ms=100)
