@@ -236,6 +236,8 @@ static void pv_button(void *l, u32 a, u32 b, u32 c)
     struct own *s = own();
     if (!s)
         return;
+    if (pool_button(s, l, a, b, c))             /* (0.7.7) « Load Wav » du navigateur : dans « pool » (pool.c) */
+        return;
     if (a == BTN_SHIFT)
         s->pv_shift = (u8)(b != 1);
     if (a == BTN_VIEW && (s->pv_view || (b == 0 && !s->pv_shift && audio_group() && grid_mode(s)))) {

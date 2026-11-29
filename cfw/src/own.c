@@ -703,8 +703,10 @@ static void stock_loop(void)
     for (;;) {
         void *app;
         struct own *s = own();
-        if (s)
+        if (s) {
             piste_tick(s);              /* (0.7.0) le mode « une piste » de View */
+            pool_tick(s);               /* (0.7.7) « Load Wav » dans « pool » */
+        }
         fw_bg_services();
         fw_hw_update(fw_hw);
         fw_bg_service2(fw_bg_service2_obj);
