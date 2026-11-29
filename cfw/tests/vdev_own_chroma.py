@@ -3,7 +3,8 @@
 (piste.c, 0.7.3).
 
 Main rendue au Play+ d'origine, puis :
-  * bug des pads figés (29/11) : mutes, Patterns, View : View reste à Polyend (pas de chroma par-dessus Patterns) ;
+  * bug des pads figés (29/11) : mutes, Patterns, View : rien (0.7.4 : ni chroma ni clavier de Polyend) ; idem sur la
+    page du bouton 9 ;
     Patterns refermé, View : chroma, un pas répond ; chroma, Patterns : les pads sont à Polyend (pas de pas posé),
     Patterns refermé : chroma revient (LED) et un pas répond ;
   * potard 7 (Volume) sans pas tenu : le pas modèle et les pas de la piste 1 qui avaient l'ancienne valeur la
@@ -85,13 +86,29 @@ def main():
         s.pad(0, c, hold_ms=40, after_ms=300)
         return a != b
     s.tap(2, hold_ms=40, after_ms=400)                    # mutes : Patterns
-    s.tap(11, hold_ms=40, after_ms=300)                   # View : à Polyend
-    check('mutes, Patterns ouvert, View : pas de chroma par-dessus', led(vp, 19) != (0, 0xd0, 0x40) and r32(MODE) != grid,
-          '%s %#x' % (led(vp, 19), r32(MODE)))
+    m_pat = r32(MODE)
+    bloc0 = [led(vp, r * 20 + c) for r in range(8) for c in range(16, 20)]
+    s.tap(11, hold_ms=40, after_ms=300)                   # View : rien (0.7.4)
+    bloc1 = [led(vp, r * 20 + c) for r in range(8) for c in range(16, 20)]
+    check('mutes, Patterns ouvert, View : rien (même page, même bloc, pas de clavier)',
+          r32(MODE) == m_pat != grid and bloc1 == bloc0, '%#x %s / %s' % (r32(MODE), bloc0, bloc1))
     while r32(MODE) != grid:                              # (refermer : Patterns encore, autant qu'il faut)
         s.tap(2, hold_ms=40, after_ms=400)
         if vp.ms > 10 ** 9:
             break
+    d = os.path.join(work_dir(), 'shots')
+    os.makedirs(d, exist_ok=True)
+    s.tap(9, hold_ms=40, after_ms=400)                    # bouton 9 (B9) : une autre page
+    m9 = r32(MODE)
+    s.shot(os.path.join(d, 'bouton9.png'))
+    bloc0 = [led(vp, r * 20 + c) for r in range(8) for c in range(16, 20)]
+    s.tap(11, hold_ms=40, after_ms=300)
+    bloc1 = [led(vp, r * 20 + c) for r in range(8) for c in range(16, 20)]
+    check('page du bouton 9, View : rien', m9 != grid and r32(MODE) == m9 and bloc1 == bloc0, '%#x %#x' % (m9, r32(MODE)))
+    for _ in range(3):
+        if r32(MODE) == grid:
+            break
+        s.tap(9, hold_ms=40, after_ms=400)
     s.tap(11, hold_ms=40, after_ms=300)                   # chroma
     check('Patterns refermé, View : chroma, un pas répond', led(vp, 19) == (0, 0xd0, 0x40) and ok_step(), str(led(vp, 19)))
     s.tap(2, hold_ms=40, after_ms=400)                    # chroma : Patterns

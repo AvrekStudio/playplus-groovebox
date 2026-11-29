@@ -1320,4 +1320,7 @@ Retours du propriétaire après essai des 9 firmwares :
   (v -> w) passe aux 64 pas de la piste qui valaient v (autre valeur = p-lock, gardé) ; 11 et 15 : la piste du bloc
   seule choisie dans Select le temps du cran. Potard 5 (Chance de piste, Action) : étapes suivantes. Test
   `vdev_own_chroma` (10/10). Cible own : 10 tests verts.
+- **29/11, soir (0.7.4)** : sur Patterns, View ouvrait le clavier vertical de Polyend dans le bloc (vu sur la machine).
+  En groupe sample, View ne fait plus rien hors de la grille de Polyend (Patterns, Perform = bouton 9 / B9, toute autre
+  page de pads) ; chroma <-> mutes seulement depuis la grille. `vdev_own_chroma` 11/11.
 
