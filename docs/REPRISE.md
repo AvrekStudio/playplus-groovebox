@@ -55,6 +55,7 @@
 | Avrek OS 0.7.0 (View : mode « une piste », Play+ d'origine) | `feat/view-piste` | à confirmer sur la machine |
 | Avrek OS 0.7.1 (bloc 17-19 éteint ; grille d'origine sans édition des pas) | `feat/view-bloc-eteint` | à confirmer sur la machine |
 | Avrek OS 0.7.2 (clavier sonore ; bloc redessiné en sortie, piste gardée) | `feat/clavier-son` | à confirmer sur la machine |
+| Avrek OS 0.7.3 (chroma : bug des pads figés, potards sur la piste) | `fix/chroma-fige` | à confirmer sur la machine |
 
 ## Le fork de LOOM (fusion) — GELÉ depuis le 28/11
 

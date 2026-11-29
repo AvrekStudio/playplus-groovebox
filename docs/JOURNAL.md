@@ -1304,4 +1304,20 @@ Retours du propriétaire après essai des 9 firmwares :
   aussi (la piste du mode seule choisie le temps du cran, puis l'ancienne sélection). Test `vdev_own_keys` (4/4 :
   crête 5970 sur une touche, bloc redessiné, piste 3 choisie) ; il garde la carte de son instantané à WAV
   (`wav.sd.img`) car les autres tests refont la carte. Cible own : 8 + 2 tests verts.
+- **29/11, fin d'après-midi (0.7.3)** : vocabulaire du propriétaire : **chroma** = notre page de View (64 pas, clavier,
+  choix de piste), **mutes** = la grille de base de Polyend. Potards numérotés 1 (haut gauche) à 15 (bas droite),
+  index = n° - 1 ; le 16 est l'encodeur. Écran de Polyend relevé au virtuel (`probe_knobs.py`, principal / second) :
+  1 Master Volume / Limiter, 2 Note / Microtune, 3 Sample / Folder, 4 Reverb / Delay, 5 Chance / Action,
+  6 Tempo / Track Swing, 7 Volume / Panning, 8 Sample Start / End, 9 Overdrive / Bit Depth, 10 Randomize / Type,
+  11 Track Length / Play Mode, 12 Filter Cutoff / Resonance, 13 Attack / Decay, 14 Repeat Type / Grid,
+  15 Move / Micromove.
+  Bug des pads figés (machine, non reproduit après redémarrage) : reproduit au virtuel (`probe_chroma.py`) : Patterns
+  (bouton 2) ou le bouton 9 changent le mode de pads de Polyend (*(app+0x24ec) : grille 0x2003b4e0, Patterns
+  0x2003b7b8, bouton 9 0x2003b828) ; View passait alors sur chroma et nos pas arrivaient à la page Patterns. Correction :
+  chroma n'a la main que si le mode est la grille (relevé à l'installation, `pv_grid`) ; sinon View, pads et LED sont à
+  Polyend, chroma revient quand la page se referme ; le blocage des 16 colonnes de mutes aussi, sur la grille seulement.
+  Potards de chroma sans pas tenu : 3, 4, 7, 8, 9, 12, 13 : Polyend règle le pas modèle, chaque paramètre changé
+  (v -> w) passe aux 64 pas de la piste qui valaient v (autre valeur = p-lock, gardé) ; 11 et 15 : la piste du bloc
+  seule choisie dans Select le temps du cran. Potard 5 (Chance de piste, Action) : étapes suivantes. Test
+  `vdev_own_chroma` (10/10). Cible own : 10 tests verts.
 
