@@ -111,8 +111,9 @@ struct own {
     u32 pv_step[12];                    /* (0.7.2) le pas que fait sonner le clavier : copie du pas source, note changée */
     u32 pv_grid;                        /* (0.7.3) le mode de pads « grille » de Polyend (*(app+0x24ec) à l'installation) */
     u8 pv_play;                         /* (0.7.5) Play pris pour le trig preview (son relâchement aussi) */
-    u8 pl_state;                        /* (0.7.7) « Load Wav » vers « pool » : 0 rien, 1 choisir, 2 Enter */
-    u32 pl_ms;
+    u8 pl_state;                        /* (0.7.8) « Load Wav » : 1 = curseur à mettre sur pl_last */
+    u8 pl_last;                         /* (0.7.8) le dernier dossier de pool choisi */
+    u32 pl_ms, pl_chk;
     u8 pv_susp;                         /* (0.7.3) chroma en retrait : Polyend montre une autre page de pads (Patterns...) */
 };
 
@@ -152,7 +153,7 @@ void og_draw(struct own *s);            /* compose et envoie l'image (invité + 
 void piste_install(struct own *s);
 void piste_tick(struct own *s);
 int piste_owns(u32 i);
-int pool_button(struct own *s, void *l, u32 a, u32 b, u32 c);   /* pool.c (0.7.7) */
+int pool_button(struct own *s, void *l, u32 a, u32 b, u32 c);   /* pool.c (0.7.8) */
 void pool_tick(struct own *s);
 
 #endif

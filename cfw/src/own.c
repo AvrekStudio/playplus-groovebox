@@ -705,7 +705,7 @@ static void stock_loop(void)
         struct own *s = own();
         if (s) {
             piste_tick(s);              /* (0.7.0) le mode « une piste » de View */
-            pool_tick(s);               /* (0.7.7) « Load Wav » dans « pool » */
+            pool_tick(s);               /* (0.7.8) la pool : dossiers par défaut, Load Wav */
         }
         fw_bg_services();
         fw_hw_update(fw_hw);

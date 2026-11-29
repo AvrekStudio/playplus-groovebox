@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Cible playplus-1.3.0-own : « Load Wav » du navigateur charge directement dans le dossier de pool « pool »
-(pool.c, 0.7.7).
+"""Cible playplus-1.3.0-own : la pool de samples (pool.c, 0.7.8).
 
-Carte avec un WAV, main rendue au Play+ d'origine, Menu > Samples > Load Files or Folders, le fichier, puis :
-  * un seul appui sur « Load Wav » : pas d'écran de choix du dossier ni de clavier ; on reste dans le navigateur, le
-    dossier « pool » existe (créé) et le sample 1 y est ;
-  * un 2e « Load Wav » : le sample 2 va dans le même « pool », pas de 2e dossier.
+Carte avec un WAV, main rendue au Play+ d'origine, puis :
+  * le projet a les 19 dossiers par défaut (Kick ... Single Cycle, Divers) ;
+  * Menu > Samples > Load Files or Folders, le fichier, Load Wav : le choix du dossier s'ouvre, curseur sur Kick (le
+    1er) ; 3 crans (Closed Hat), Enter : le sample 1 est dans Closed Hat ;
+  * un 2e Load Wav : le curseur est sur Closed Hat (le dernier utilisé) ; Enter : le sample 2 aussi ;
+  * sur la carte : 2 samples, « Closed Hat » dans samplesMetadata.
 
 usage: vdev_own_keys.py <image.ppf>"""
 import math
@@ -70,31 +71,41 @@ def main():
     br = r32(ui + 8)
     s.turn(1, after_ms=150)
 
+    DEF = ['Kick', 'Snare', 'Clap', 'Closed Hat', 'Open Hat', 'Tom', 'Perc', 'Cymbal', 'Rim', 'Bass', 'Synth', 'Lead',
+           'Pad', 'Chord', 'Vocal', 'FX', 'Loop', 'Single Cycle', 'Divers']
+
     def state():
         md = r32(r32(br + 0x2c) + 8)
         n = r32(md + 0x400)
         names = [bytes(vp.mu.mem_read(md + 0x404 + 17 * k, 17)).split(b'\0')[0].decode('latin1') for k in range(n)]
         return fl.current_screen(s), vp.mu.mem_read(br + 0x294, 1)[0], names, [r32(md + 4 * k) for k in range(3)]
-    s.tap(fl.BTN_SOFT3, after_ms=3000)
     sc, sel, names, fold = state()
-    print('après Load Wav :', sc, sel, names, fold)
-    check('un appui sur Load Wav : chargé, on reste dans le navigateur (pas de choix de dossier ni de clavier)',
-          sc == 'browser' and sel == 0, '%s %d' % (sc, sel))
-    check('le dossier « pool » est créé et le sample 1 y est', names == ['pool'] and fold[0] == 0, '%s %s' % (names, fold))
-    s.tap(fl.BTN_SOFT3, after_ms=3000)
+    check('le projet a les 19 dossiers par défaut', names == DEF, str(names))
+    s.tap(fl.BTN_SOFT3, after_ms=800)
     sc, sel, names, fold = state()
-    print('après le 2e Load Wav :', sc, sel, names, fold)
-    check('un 2e Load Wav : le sample 2 dans le même « pool », pas de 2e dossier',
-          sc == 'browser' and names == ['pool'] and fold[1] == 0, '%s %s %s' % (sc, names, fold))
+    check('Load Wav : le choix du dossier, curseur sur Kick', sc == 'browser' and sel == 1 and r32(br + 0x288) == 0,
+          '%s %d %d' % (sc, sel, r32(br + 0x288)))
+    for _ in range(3):
+        s.turn(1, after_ms=150)
+    s.tap(fl.BTN_ENTER, after_ms=3000)
+    sc, sel, names, fold = state()
+    print('après Enter :', sc, sel, fold)
+    check('3 crans, Enter : le sample 1 dans Closed Hat (dossier 3)', sc == 'browser' and sel == 0 and fold[0] == 3,
+          '%s %d %s' % (sc, sel, fold))
+    s.tap(fl.BTN_SOFT3, after_ms=800)
+    check('2e Load Wav : curseur sur Closed Hat (le dernier)', r32(br + 0x288) == 3, str(r32(br + 0x288)))
+    s.tap(fl.BTN_ENTER, after_ms=3000)
+    sc, sel, names, fold = state()
+    check('Enter : le sample 2 aussi dans Closed Hat', fold[1] == 3 and names == DEF, '%s %s' % (fold, names))
     fl.close_menu(s)
     s.run_ms(500)
     import subprocess
     ls = subprocess.run(['mdir', '-b', '-i', card, '::/workspace/samples'], capture_output=True, text=True).stdout
     meta = subprocess.run(['mtype', '-i', card, '::/workspace/samples/samplesMetadata'], capture_output=True).stdout
     wavs = sorted(x.rsplit('/', 1)[-1] for x in ls.split() if x.lower().endswith('.wav'))
-    print('carte :', wavs, b'pool' in meta)
-    check('sur la carte : 2 samples dans la pool et « pool » dans samplesMetadata', len(wavs) == 2 and b'pool' in meta,
-          '%s %s' % (wavs, b'pool' in meta))
+    print('carte :', wavs, b'Closed Hat' in meta)
+    check('sur la carte : 2 samples, « Closed Hat » dans samplesMetadata', len(wavs) == 2 and b'Closed Hat' in meta,
+          '%s %s' % (wavs, b'Closed Hat' in meta))
     return check.done()
 
 
