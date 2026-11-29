@@ -248,6 +248,10 @@ static void pv_button(void *l, u32 a, u32 b, u32 c)
             s->pv_view = 0;
         return;                                 /* View : à nous, pas à Polyend (son clavier) */
     }
+    /* (0.7.4) View sur une autre page de pads de Polyend (Patterns, Audio...), groupe sample : rien. Polyend y ouvrait
+     * son clavier vertical dans le bloc (vu sur la machine, 29/11) ; chroma <-> mutes seulement depuis la grille. */
+    if (a == BTN_VIEW && !s->pv_shift && audio_group() && s->pv_grid && !grid_mode(s))
+        return;
     orig(s, 1)(l, a, b, c);
 }
 /* (0.7.3) potards de chroma, sans pas tenu, sur la piste du bloc (demande du 29/11). Index = n° du potard - 1 (1 en
