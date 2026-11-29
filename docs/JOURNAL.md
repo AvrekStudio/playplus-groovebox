@@ -1289,4 +1289,19 @@ Retours du propriétaire après essai des 9 firmwares :
   effet (seule la 20 sert : le choix de la piste). Grille d'origine de Polyend (l'autre layout de View), pistes
   sample : les 16 colonnes ne posent ni ne modifient plus aucun pas ; le bloc, les boutons et les potards restent à
   Polyend. `vdev_own_view` 14/14, cible own 8/8.
+- **29/11, après-midi (0.7.2)** : deux retours du propriétaire sur la machine. (1) Le clavier du mode « une piste » ne
+  faisait aucun son : le potard Note change la note du pas sans la faire entendre. Tracé du clavier de View de Polyend
+  (`probe_keys.py`, cible base, carte avec un WAV) : la touche pousse un événement (note, vélocité) dans une file
+  (0x600d2394 sur *(app+0x24ec)+0x14) ; le séquenceur le traite (0x6010923c) : note mise sur le pas modèle
+  (setParam vt+0x10, index 6), puis `fw_preview_on` (0x60108f19, séquenceur, pas) : une voix de pré-écoute, retrouvée
+  par le pointeur du pas (vt+0x74 de la voix) ; relâchement `fw_preview_off` (0x60108f9d, séquenceur, pas, note).
+  Nous : une copie du pas source (le pas tenu, sinon le 1er pas allumé de la piste pour avoir son sample, sinon le pas
+  modèle de la piste), note changée sur la copie, `fw_preview_on` ; la dernière touche lâchée relâche la voix.
+  (2) En sortant du mode, le bloc de Polyend ne se redessinait qu'après Shift (sa fonction de colonne de côté +0x30
+  n'écrit rien ici). Nous : un appui Shift (appuyé, lâché) passé à Polyend, puis la colonne Select ramenée à la seule
+  piste du mode. Pistes choisies par Select : un octet, un bit par piste, à app+0x70 (diff mémoire au virtuel).
+  Attention : Shift efface la sélection chez Polyend (d'où l'ordre Shift puis Select). Le potard Track Length s'en sert
+  aussi (la piste du mode seule choisie le temps du cran, puis l'ancienne sélection). Test `vdev_own_keys` (4/4 :
+  crête 5970 sur une touche, bloc redessiné, piste 3 choisie) ; il garde la carte de son instantané à WAV
+  (`wav.sd.img`) car les autres tests refont la carte. Cible own : 8 + 2 tests verts.
 

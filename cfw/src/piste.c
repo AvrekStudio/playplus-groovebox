@@ -34,6 +34,8 @@ extern char fw_pad_leds[];
 extern void fw_led_encode(void *led, u32 i, u32 r, u32 g, u32 b);
 extern void *volatile fw_app_holder;
 extern volatile u32 fw_millis;
+extern void fw_preview_on(void *seq, void *step);
+extern void fw_preview_off(void *seq, void *step, u32 note);
 
 #include "own.h"
 
@@ -61,6 +63,20 @@ static int note_of(void *st)
     return v;
 }
 static void copy(u8 *d, const u8 *a, u32 n) { while (n--) *d++ = *a++; }
+
+/* (0.7.2) les pistes choisies par la colonne Select de Polyend : un octet, un bit par piste, à app + 0x70 (sélection
+ * + 0xc ; relevé au virtuel : un appui sur Select de la piste 3 y met 4, puis la piste 6, 36 ; vdev_own_keys.py).
+ * On ne l'écrit pas : on passe à Polyend les appuis qui manquent, pour qu'il fasse tout ce qui va avec. */
+#define PV_SELMASK 0x70
+static void sel_set(struct own *s, void *l, u32 m)
+{
+    u32 t;
+    for (t = 0; t < 8; t++)
+        if ((U8(APP, PV_SELMASK) ^ m) >> t & 1u) {
+            orig(s, 0)(l, t * 20 + 19, 0, 0);
+            orig(s, 0)(l, t * 20 + 19, 1, 0);
+        }
+}
 
 /* le pas modèle de la piste t : celui de Polyend (*(app+0xe0)), octets 4..43, gardé par piste */
 static void select_track(struct own *s, u32 t)
@@ -92,13 +108,21 @@ static void repaint_stock(void)                 /* Polyend redessine ses pads (s
 static void set_on(struct own *s, u32 on)
 {
     u32 i;
+    void *l = fw_input_listener;
     s->pv_on = (u8)on;
     s->pv_held[0] = s->pv_held[1] = 0;
     s->pv_keys = 0;
     for (i = 0; i < 160; i++)
         s->pv_led[i] = 0;
-    if (!on)
+    if (!on) {
         repaint_stock();
+        /* (0.7.2) un appui sur Shift (appuyé, lâché) : Polyend redessine son bloc (sa colonne de côté +0x30 ne suffit
+         * pas, le propriétaire a vu le bloc ne se remettre qu'après Shift) ; puis la grille de Polyend garde la piste du
+         * mode : elle seule choisie dans sa colonne Select (vdev_own_keys.py) */
+        orig(s, 1)(l, BTN_SHIFT, 0, 0);
+        orig(s, 1)(l, BTN_SHIFT, 1, 0);
+        sel_set(s, l, 1u << s->pv_trk);
+    }
 }
 
 /* les pads à nous quand le mode est là : tous (les colonnes 17 à 19 du bloc restent éteintes) */
@@ -161,13 +185,15 @@ static void pv_pad(void *l, u32 a, u32 b, u32 c)
             return;
         if (b == 1) {
             s->pv_keys &= ~bit;
+            if (!s->pv_keys && PTR(APP, 0x10))   /* la dernière touche lâchée : la voix se relâche */
+                fw_preview_off(PTR(APP, 0x10), s->pv_step, (u32)n);
             return;
         }
         if (b != 0)
             return;
         s->pv_keys |= bit;
         {
-            void *t = track(s->pv_trk);
+            void *t = track(s->pv_trk), *src = 0;
             int held = -1;
             for (k = 0; k < 64; k++)
                 if (s->pv_held[k >> 5] >> (k & 31) & 1u) {
@@ -175,8 +201,25 @@ static void pv_pad(void *l, u32 a, u32 b, u32 c)
                     break;
                 }
             cur = held >= 0 ? note_of(step(t, (u32)held)) : note_of(PTR(APP, 0xe0));
+            orig(s, 2)(l, 1, (u32)(n - cur), 0);    /* le potard Note : le pas tenu (sinon le pas modèle) prend la note */
+            /* (0.7.2) le son : le potard Note ne fait rien entendre. On fait comme le clavier de Polyend
+             * (0x6010923c : note sur le pas, puis fw_preview_on), mais sur une copie : celle du pas tenu, sinon
+             * du 1er pas allumé de la piste (son sample à elle), sinon du pas modèle de la piste. */
+            if (held >= 0)
+                src = step(t, (u32)held);
+            for (k = 0; !src && t && k < (int)VFN(t, 4, u32)(t); k++) {
+                void *st = step(t, (u32)k);
+                if (st && (VFN(st, 0xc, u32)(st) & 0xff))
+                    src = st;
+            }
+            if (!src)
+                src = PTR(APP, 0xe0);
+            if (src && PTR(APP, 0x10)) {
+                copy((u8 *)s->pv_step, (const u8 *)src, 44);
+                VFN(s->pv_step, 0x10, void, u32, u32)(s->pv_step, 6, (u32)n);
+                fw_preview_on(PTR(APP, 0x10), s->pv_step);
+            }
         }
-        orig(s, 2)(l, 1, (u32)(n - cur), 0);    /* le potard Note : Polyend l'applique et la fait entendre */
         return;
     }
 }
@@ -201,19 +244,17 @@ static void pv_button(void *l, u32 a, u32 b, u32 c)
     orig(s, 1)(l, a, b, c);
 }
 /* Track Length / Play Mode (potard 11, index 10) : Polyend l'applique aux pistes choisies par sa colonne Select (un
- * appui la choisit, un autre la rend ; probe_steps5.py). Sans pas tenu, on choisit la piste le temps du cran. */
+ * appui la choisit, un autre la rend ; probe_steps5.py). Sans pas tenu, la piste du mode seule choisie le temps du cran. */
 static void pv_knob(void *l, u32 a, u32 b, u32 c)
 {
     struct own *s = own();
     if (!s)
         return;
     if (s->pv_on && a == 10 && !s->pv_held[0] && !s->pv_held[1]) {
-        u32 sel = s->pv_trk * 20 + 19;
-        orig(s, 0)(l, sel, 0, 0);
-        orig(s, 0)(l, sel, 1, 0);
+        u32 m = U8(APP, PV_SELMASK);            /* (0.7.2) la piste du mode seule choisie le temps du cran */
+        sel_set(s, l, 1u << s->pv_trk);
         orig(s, 2)(l, a, b, c);
-        orig(s, 0)(l, sel, 0, 0);
-        orig(s, 0)(l, sel, 1, 0);
+        sel_set(s, l, m);
         return;
     }
     orig(s, 2)(l, a, b, c);
