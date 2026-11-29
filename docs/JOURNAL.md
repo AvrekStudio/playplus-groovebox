@@ -1343,4 +1343,12 @@ Retours du propriétaire après essai des 9 firmwares :
   trouvé ou créé (nom + compte écrits) et choisi, 100 ms après, Enter. `vdev_own_pool` 4/4 (2 samples sur la carte,
   « pool » dans samplesMetadata). Cible own : 11 tests verts. Étape suivante (accord du propriétaire) : « View Sample
   Pool » et le potard Sample ouvrent directement « pool ».
+- **29/11, nuit (0.7.8)** : idée du propriétaire, à la place du dossier unique : des dossiers par type dans chaque
+  projet. 19 dossiers par défaut (Kick, Snare, Clap, Closed Hat, Open Hat, Tom, Perc, Cymbal, Rim, Bass, Synth, Lead,
+  Pad, Chord, Vocal, FX, Loop, Single Cycle, Divers ; une place libre sur 20), écrits par `pool_tick` (2 fois par
+  seconde) dans tout projet sans dossier (md + 0x400 = 0 ; le navigateur *(*(app+0x24)+8) existe hors de son écran).
+  Load Wav : le choix du dossier de Polyend, curseur mis 100 ms après sur le dernier dossier choisi (`pl_last`, retenu à
+  l'Enter) ; plus de clavier. Pas de détection par le nom du fichier (refusée). Le potard Sample montre déjà tous les
+  samples (Folder = « All » par défaut, laissé libre pour filtrer par type). Le dossier « pool » de 0.7.7 est retiré.
+  `vdev_own_pool` 6/6 ; vdev_own, maj, view, keys, chroma verts (invités non relancés : rien de changé côté invité).
 

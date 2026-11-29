@@ -60,6 +60,7 @@
 | Avrek OS 0.7.5 (trig preview : pas tenu + Play sur chroma) | `feat/trig-preview` | à confirmer sur la machine |
 | Avrek OS 0.7.6 (p-locks en violet ; View sans effet sur la page Audio) | `feat/plock-couleur` | à confirmer sur la machine |
 | Avrek OS 0.7.7 (Load Wav directement dans le dossier « pool ») | `feat/pool-racine` | à confirmer sur la machine |
+| Avrek OS 0.7.8 (pool : 19 dossiers par type, Load Wav sur le dernier dossier) | `feat/pool-vue` | à confirmer sur la machine |
 
 ## Le fork de LOOM (fusion) — GELÉ depuis le 28/11
 

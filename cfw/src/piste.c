@@ -236,7 +236,7 @@ static void pv_button(void *l, u32 a, u32 b, u32 c)
     struct own *s = own();
     if (!s)
         return;
-    if (pool_button(s, l, a, b, c))             /* (0.7.7) « Load Wav » du navigateur : dans « pool » (pool.c) */
+    if (pool_button(s, l, a, b, c))             /* (0.7.8) le navigateur de samples (pool.c) */
         return;
     if (a == BTN_SHIFT)
         s->pv_shift = (u8)(b != 1);
