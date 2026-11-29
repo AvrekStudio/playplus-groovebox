@@ -10,7 +10,7 @@ Main rendue au Play+ d'origine (Shift + B6 tenus 2 s depuis le menu d'allumage),
   * pas modèle par piste : le volume réglé sur la piste 3 n'est pas celui de la piste 1, et revient avec la piste 3 ;
   * clavier : pas tenu + touche (rangée 8, colonne 3 : E3 = 52) donne sa note au pas ;
   * grille d'origine (pistes sample) : les 16 colonnes ne posent plus de pas ; bloc, colonnes 17 à 19 éteintes ;
-  * groupe MIDI (Shift + Patterns) : View reste à Polyend.
+  * page Audio (Shift + Patterns, l'autre groupe de pistes) : View ne fait rien (0.7.6).
 
 usage: vdev_own_view.py <image.ppf>"""
 import os
@@ -134,7 +134,8 @@ def main():
     vp.inputs.button(10, 1)
     s.run_ms(400)
     s.tap(11, hold_ms=40, after_ms=300)
-    check('groupe MIDI : View reste à Polyend (pas notre colonne de pistes)', led(vp, 19) != (0, 0xd0, 0x40), str(led(vp, 19)))
+    check('page Audio (Shift + Patterns) : View ne fait rien (ni chroma ni clavier vertical de Polyend, 0.7.6)',
+          led(vp, 19) != (0, 0xd0, 0x40) and led(vp, 159) != (255, 255, 97), '%s %s' % (led(vp, 19), led(vp, 159)))
     return check.done()
 
 

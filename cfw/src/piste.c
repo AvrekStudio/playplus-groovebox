@@ -272,9 +272,11 @@ static void pv_button(void *l, u32 a, u32 b, u32 c)
         }
         return;
     }
-    /* (0.7.4) View sur une autre page de pads de Polyend (Patterns, Audio...), groupe sample : rien. Polyend y ouvrait
-     * son clavier vertical dans le bloc (vu sur la machine, 29/11) ; chroma <-> mutes seulement depuis la grille. */
-    if (a == BTN_VIEW && !s->pv_shift && audio_group() && s->pv_grid && !grid_mode(s))
+    /* (0.7.4) View sur une autre page de pads de Polyend (Patterns, Perform...) : rien. Polyend y ouvrait son clavier
+     * vertical dans le bloc (vu sur la machine, 29/11) ; chroma <-> mutes seulement depuis la grille. (0.7.6) Pareil
+     * sur la page « Audio » du propriétaire (Shift + Patterns : l'autre groupe de pistes, app+0xe8 = 1, même mode de
+     * pads ; View y ouvrait aussi le clavier vertical, probe_audio.py). */
+    if (a == BTN_VIEW && !s->pv_shift && s->pv_grid && (!audio_group() || !grid_mode(s)))
         return;
     orig(s, 1)(l, a, b, c);
 }
@@ -354,9 +356,25 @@ static void led(struct own *s, u32 i, u32 rgb)
     s->pv_led[i] = rgb | 0x1000000u;
     fw_led_encode(fw_pad_leds, i, rgb >> 16 & 0xffu, rgb >> 8 & 0xffu, rgb & 0xffu);
 }
+/* (0.7.6) un pas avec p-lock : au moins un de ses 16 paramètres verrouillés diffère du pas modèle de la piste (même règle
+ * que les potards de chroma : une valeur réglée à la main). Couleur à part, violette (demande du 29/11). */
+#define PV_PLOCK 0xb428ffu
+static int plocked(void *st, const s16 *wsv)
+{
+    u32 i;
+    s16 v;
+    for (i = 0; i < 16; i++) {
+        v = 0;
+        if ((VFN(st, 0x18, u32, u32, s16 *)(st, i, &v) & 0xff) && v != wsv[i])
+            return 1;
+    }
+    return 0;
+}
 /* (stock_loop, chaque tour) les LED du mode, 30 fois par seconde ; sortie si le groupe passe en MIDI */
 void piste_tick(struct own *s)
 {
+    s16 wsv[16];
+    int wsok;
     void *t, *seq;
     u32 i, len, ph = 0xffffffffu, r, c;
     if (!s->pv_on)
@@ -385,12 +403,19 @@ void piste_tick(struct own *s)
         if (buf)
             ph = U32(buf, 0x24 + s->pv_trk * 0xbb4u);
     }
+    {
+        void *ws = PTR(APP, 0xe0);
+        wsok = ws != 0;
+        if (wsok)
+            getp_all(ws, wsv);
+    }
     for (i = 0; i < 64; i++) {                  /* les pas */
         void *st = i < len ? step(t, i) : 0;
         u32 rgb = 0;
         if (i < len) {
             int on = st && (VFN(st, 0xc, u32)(st) & 0xff);
-            rgb = i == ph ? 0xff6000u : s->pv_held[i >> 5] >> (i & 31) & 1u ? 0x0050ffu : on ? 0xb4b4b4u : 0x101010u;   /* (le vérificateur prend 0x060606 pour une adresse) */
+            rgb = i == ph ? 0xff6000u : s->pv_held[i >> 5] >> (i & 31) & 1u ? 0x0050ffu :
+                  on ? (wsok && plocked(st, wsv) ? PV_PLOCK : 0xb4b4b4u) : 0x101010u;   /* (le vérificateur prend 0x060606 pour une adresse) */
         }
         led(s, (i / 16) * 20 + i % 16, rgb);
     }

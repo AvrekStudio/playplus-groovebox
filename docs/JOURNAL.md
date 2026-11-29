@@ -1327,4 +1327,9 @@ Retours du propriétaire après essai des 9 firmwares :
   tel quel (copie du pas, `fw_preview_on`, relâché avec Play par `fw_preview_off`) ; Play (bouton 8) ne touche alors
   pas au séquenceur (appui, maintien et relâchement gardés : `pv_play`). Sans pas tenu, Play est à Polyend.
   `vdev_own_keys` 5/5 (crête 5969, séquenceur arrêté).
+- **29/11, soir (0.7.6)** : la page « Audio » du propriétaire = Shift + Patterns : l'autre groupe de pistes
+  (app+0xe8 = 1 ; même mode de pads, bloc violet ; View y ouvrait le clavier vertical, `probe_audio.py`). View n'y fait
+  plus rien, comme sur Patterns / Perform. Pas avec p-lock en violet sur chroma (0xb428ff) : un pas allumé dont un des
+  16 paramètres verrouillés diffère du pas modèle de la piste (même règle que les potards). Rappel du propriétaire :
+  aucune compatibilité avec les projets existants à garder. `vdev_own_chroma` 12/12, `vdev_own_view` 14/14.
 

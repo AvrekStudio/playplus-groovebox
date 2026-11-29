@@ -144,6 +144,9 @@ def main():
           v1 != v0 and getp(step(0, 0), 0) == v1, '%d %d %d' % (v0, v1, getp(step(0, 0), 0)))
     check('le pas 2 garde son p-lock de volume', lock != v0 and getp(step(0, 1), 0) == lock, '%d %d' % (lock, getp(step(0, 1), 0)))
     check('la piste 2 n’est pas touchée', getp(step(1, 0), 0) == t2, '%d %d' % (t2, getp(step(1, 0), 0)))
+    s.run_ms(300)
+    check('LED : pas 1 sans p-lock en blanc, pas 2 avec p-lock en violet (0.7.6)',
+          led(vp, 0) == (0xb4, 0xb4, 0xb4) and led(vp, 1) == (0xb4, 0x28, 0xff), '%s %s' % (led(vp, 0), led(vp, 1)))
     # potard 15 (Move, index 14)
     before1 = [on(0, i) for i in range(16)]
     before2 = [on(1, i) for i in range(16)]
