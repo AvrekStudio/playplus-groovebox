@@ -57,6 +57,7 @@
 | Avrek OS 0.7.2 (clavier sonore ; bloc redessiné en sortie, piste gardée) | `feat/clavier-son` | à confirmer sur la machine |
 | Avrek OS 0.7.3 (chroma : bug des pads figés, potards sur la piste) | `fix/chroma-fige` | à confirmer sur la machine |
 | Avrek OS 0.7.4 (View sans effet hors de la grille : Patterns, Perform...) | `fix/view-pages` | à confirmer sur la machine |
+| Avrek OS 0.7.5 (trig preview : pas tenu + Play sur chroma) | `feat/trig-preview` | à confirmer sur la machine |
 
 ## Le fork de LOOM (fusion) — GELÉ depuis le 28/11
 

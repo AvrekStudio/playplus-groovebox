@@ -4,6 +4,7 @@ sortie du mode redessine le bloc de Polyend tout de suite, la piste choisie gard
 
 Carte avec un WAV (un la de 1 s, chargé en sample 1), main rendue au Play+ d'origine (Shift + B6 tenus 2 s), puis :
   * View (mode « une piste ») : une touche du clavier (rangée 8) fait du son ; au repos, silence ;
+  * trig preview (0.7.5) : un pas tenu + Play : du son, et le séquenceur ne démarre pas ;
   * la piste 3 choisie, View : retour à la grille de Polyend ; le bloc est redessiné sans appui sur Shift et la piste 3
     y est la seule choisie (colonne Select, octet app + 0x70). (Un appui sur Shift, ensuite, efface la sélection :
     c'est Polyend.)
@@ -81,6 +82,21 @@ def main():
     s.run_ms(300)
     check('une touche du clavier fait sonner la piste (crête %d, repos %d)' % (pk, calm), pk > 1000 and calm < 200,
           '%d %d' % (pk, calm))
+    s.pad(0, 2, hold_ms=40, after_ms=300)                 # (0.7.5) trig preview : un pas posé (piste 1, pas 3), tenu + Play
+    seq = r32(0x20018c18 + 0x10)
+    s.run_ms(1500)
+    vp.inputs.pad(0, 2, 0)
+    s.run_ms(150)
+    vp.inputs.button(8, 0)
+    pk = peak(200)
+    vp.inputs.button(8, 1)
+    s.run_ms(100)
+    vp.inputs.pad(0, 2, 1)
+    s.run_ms(300)
+    playing = vp.call_fn(r32(r32(seq) + 0x28), seq) & 0xff
+    check('trig preview : pas tenu + Play, le pas sonne (crête %d) et le séquenceur reste arrêté' % pk, pk > 1000 and not playing,
+          '%d %d' % (pk, playing))
+    s.pad(0, 2, hold_ms=40, after_ms=300)                 # (effacé)
     s.pad(2, 19, hold_ms=40, after_ms=300)                # la piste 3
     s.tap(11, hold_ms=40, after_ms=400)                   # View : la grille de Polyend
     bloc = [led(vp, r * 20 + c) for r in range(8) for c in range(16, 20)]

@@ -110,6 +110,7 @@ struct own {
     u32 pv_ms;                          /* dernière mise à jour des LED */
     u32 pv_step[12];                    /* (0.7.2) le pas que fait sonner le clavier : copie du pas source, note changée */
     u32 pv_grid;                        /* (0.7.3) le mode de pads « grille » de Polyend (*(app+0x24ec) à l'installation) */
+    u8 pv_play;                         /* (0.7.5) Play pris pour le trig preview (son relâchement aussi) */
     u8 pv_susp;                         /* (0.7.3) chroma en retrait : Polyend montre une autre page de pads (Patterns...) */
 };
 
