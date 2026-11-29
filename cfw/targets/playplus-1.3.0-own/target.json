@@ -36,7 +36,8 @@
         "../../src/version.c",
         "../../src/own.c",
         "../../src/own_guest.c",
-        "../../src/piste.c"
+        "../../src/piste.c",
+        "../../src/pool.c"
       ],
       "hooks": [
         {

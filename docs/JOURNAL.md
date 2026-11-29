@@ -1332,4 +1332,15 @@ Retours du propriétaire après essai des 9 firmwares :
   plus rien, comme sur Patterns / Perform. Pas avec p-lock en violet sur chroma (0xb428ff) : un pas allumé dont un des
   16 paramètres verrouillés diffère du pas modèle de la piste (même règle que les potards). Rappel du propriétaire :
   aucune compatibilité avec les projets existants à garder. `vdev_own_chroma` 12/12, `vdev_own_view` 14/14.
+- **29/11, nuit (0.7.7)** : « Load Wav » charge directement dans le dossier de pool « pool ». Étude (`probe_pool.py`) :
+  les samples de la pool sont à plat dans /workspace/samples ; les dossiers ne sont que des noms dans samplesMetadata,
+  en RAM sous md = *(*(navigateur + 0x2c) + 8) : md + 4 x i dossier du sample i, md + 0x400 nombre de dossiers (20 au
+  plus), md + 0x404 + 17 x k nom du dossier k. Un pas désigne son son par dossier + sample : pas de vraie racine sans
+  dossier. Navigateur = *(*(app + 0x24) + 8) (écran courant au +0x300 du gestionnaire) ; « Load Wav » (bouton 9) met
+  +0x294 à 1 (choix du dossier) ; +0x288 dossier choisi, +0x284 nombre de dossiers vu par la liste, +0x54 ligne ;
+  Enter (bouton 0) charge dans +0x288. Piège : Polyend rebâtit sa liste après l'appui et remet +0x288 sur
+  « <Add New Folder> » : un Enter immédiat ouvrait le clavier ; d'où `pool_tick` (stock_loop) : 100 ms après, « pool »
+  trouvé ou créé (nom + compte écrits) et choisi, 100 ms après, Enter. `vdev_own_pool` 4/4 (2 samples sur la carte,
+  « pool » dans samplesMetadata). Cible own : 11 tests verts. Étape suivante (accord du propriétaire) : « View Sample
+  Pool » et le potard Sample ouvrent directement « pool ».
 
