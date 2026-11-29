@@ -1351,4 +1351,18 @@ Retours du propriétaire après essai des 9 firmwares :
   l'Enter) ; plus de clavier. Pas de détection par le nom du fichier (refusée). Le potard Sample montre déjà tous les
   samples (Folder = « All » par défaut, laissé libre pour filtrer par type). Le dossier « pool » de 0.7.7 est retiré.
   `vdev_own_pool` 6/6 ; vdev_own, maj, view, keys, chroma verts (invités non relancés : rien de changé côté invité).
+- **29/11, nuit (0.7.9)** : demandes du propriétaire. (1) Le paramètre Sample d'une piste sans pas n'avait rien à
+  montrer (Polyend : pas de sample tant qu'aucun pas n'est posé ; trouvé par le propriétaire). Sample par défaut, comme
+  sur une Digitakt : piste t = sample t de la pool (ordre de chargement, dossier « All »), écrit une fois par piste
+  (`pv_sset`, remis à zéro quand la pool se vide) dans son pas modèle. Relevés (`probe_samplepiste.py`) : sample
+  (paramètre 9) = octet 28 du pas, dossier (15) = octet 32 (0xff « All ») ; sample i présent si les deux mots de
+  *(pool + 4) + 56 x i diffèrent (0x600c9ee0) ; pool = *(navigateur + 0x2c). (2) Page mutes retirée (« buguée, on y
+  reviendra ») : chroma s'allume seul dès que Polyend est sur sa grille en groupe sample, View n'y fait plus rien.
+  (3) Bug signalé « Track Length > 16 : LED et tête de lecture vont, le son s'arrête à 16 » : **non reproduit** au
+  virtuel (`probe_len.py` : longueur 64, pas 1, 21, 41, 61 : tous sonnent) ; à préciser avec le propriétaire.
+  **Caverne pleine** (16 Ko) : pour entrer, retirés le redessin pad à pad à la sortie de chroma (repaint_stock) et nos
+  relais toucher / encodeur (la table pointe directement sur fw_in_track / fw_in_encoder). Étude de place :
+  `docs/analyses/place-code.md`. OCRAM (512 Ko) : entièrement à zéro sous le Play+ d'origine au virtuel, après
+  chargement de samples et lecture (`probe_ocram.py`).
+  Tests own : vdev_own, view, keys, chroma, pool, samples, maj verts (invités non relancés : rien de changé côté invité).
 

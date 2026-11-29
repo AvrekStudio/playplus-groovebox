@@ -9,3 +9,4 @@ vdev_own_view
 vdev_own_keys
 vdev_own_chroma
 vdev_own_pool
+vdev_own_samples

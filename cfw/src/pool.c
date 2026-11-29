@@ -43,6 +43,13 @@ static u8 *browser_obj(void)                    /* le navigateur (qu'il soit aff
     u8 *ui = APP ? (u8 *)PTR(APP, 0x1c + 8) : 0;
     return ui ? (u8 *)PTR(ui, 8) : 0;
 }
+/* l'objet pool de samples (*(navigateur + 0x2c), 0x2001b12c au virtuel) : +4 le tableau des samples, 56 octets
+ * chacun, début / fin de ses données aux +0 / +4 (vide si égaux : 0x600c9ee0 et la liste des dossiers 0x60103ce4) */
+void *pool_obj(void)
+{
+    u8 *br = browser_obj();
+    return br ? PTR(br, 0x2c) : 0;
+}
 static u8 *browser(void)                        /* le navigateur, s'il est l'écran courant */
 {
     u8 *ui = APP ? (u8 *)PTR(APP, 0x1c + 8) : 0, *br = ui ? (u8 *)PTR(ui, 8) : 0;

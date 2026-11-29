@@ -108,6 +108,8 @@ struct own {
     u32 pv_led[160];                    /* couleur écrite pour chaque pad (0x1000000 | rgb ; 0 = à écrire) */
     u8 pv_ws[8][40];                    /* le pas modèle (work step) de chaque piste, octets 4..43 */
     u32 pv_ms;                          /* dernière mise à jour des LED */
+    u8 pv_sset;                         /* (0.7.9) pistes qui ont reçu leur sample par défaut (bit t) */
+    u32 pv_sms;
     u32 pv_step[12];                    /* (0.7.2) le pas que fait sonner le clavier : copie du pas source, note changée */
     u32 pv_grid;                        /* (0.7.3) le mode de pads « grille » de Polyend (*(app+0x24ec) à l'installation) */
     u8 pv_play;                         /* (0.7.5) Play pris pour le trig preview (son relâchement aussi) */
@@ -155,5 +157,6 @@ void piste_tick(struct own *s);
 int piste_owns(u32 i);
 int pool_button(struct own *s, void *l, u32 a, u32 b, u32 c);   /* pool.c (0.7.8) */
 void pool_tick(struct own *s);
+void *pool_obj(void);
 
 #endif
