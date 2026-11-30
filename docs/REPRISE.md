@@ -21,11 +21,11 @@
 | LOOM-8 en détail (architecture, données, séquenceur, moteurs, coûts ; garder / adapter / remplacer) | `docs/LOOM.md` |
 | Avrek OS (l'hôte qui remplace l'appli Polyend) | `cfw/src/own.c` (boucle, menu, retour au menu), `cfw/src/own_guest.c` (chargeur, services, écran, son), `cfw/src/pgi.h` (format des invités, ABI) |
 | Cible et version | `cfw/targets/playplus-1.3.0-own/` (`target.h` : `CFW_VERSION_STRING`) ; image produite `cfw/build/playplus-1.3.0-own/PlayPlus_AvrekOS.ppf` |
-| Les firmwares invités | `guest/` : `loom/` (LOOM-8), `vector37/`, `x0x/`, `tonic/`, la famille Felucca (`felucca_build.py`, `FELUCCA.md`), `banc/` (banc d'essai) |
+| Les firmwares invités | `guest/` : `loom/` (LOOM-8), `vector37/`, `x0x/`, `tonic/`, la famille Felucca (`felucca_build.py`, `FELUCCA.md`), `banc/` (banc d'essai), `lxr02/` (la LXR-02 d'Erica Synths, compilée par arm-none-eabi-gcc : `guest/lxr02/README.md`) |
 | Couches communes des invités | `guest/sdk/` : `felucca_pgi.h` (son sous interruption), `webapi_pgi.h` (émulateurs web ; mode `WA_LOOP`/`WA_ISR`), `mapjson.h` (map.json), `autorep.h` (crans répétés) |
 | Matrices de commandes (FM-1 → Play+) | `docs/correspondance/<firmware>.json` ; sur la carte : `/Guests/<NOM>/map.json` |
 | La page de câblage (éditeur de matrices) | **artifact claude.ai** « Câblage firmware → Play+ », slug `addd99c8-0ec7-44fe-8103-32bd5e26fee4` (`read_artifact` pour la relire, `publish_files` pour la republier). **Pas dans git** (dépôt public, elle contient des dessins et captures de firmwares GPL) |
-| Sources des firmwares tiers | clonés dans `~/src/<dépôt>` à des commits fixés par les scripts de build (LOOM `22d9613` + fm1-base `7337375`, X0X/Tonic `6515e77`, SLOOP `bac9c05`, ORBIT `1dbb77d`, KARMA `1d67ab9`, Jangada `b546675`, Skiff `392c1df`, Melodee `165d177a`, CoralFlower `46790b9`, Hortator `44c9ad4`). **Jamais modifiés, jamais commités** |
+| Sources des firmwares tiers | clonés dans `~/src/<dépôt>` à des commits fixés par les scripts de build (LOOM `22d9613` + fm1-base `7337375`, X0X/Tonic `6515e77`, SLOOP `bac9c05`, ORBIT `1dbb77d`, KARMA `1d67ab9`, Jangada `b546675`, Skiff `392c1df`, Melodee `165d177a`, CoralFlower `46790b9`, Hortator `44c9ad4`, LXR-02 `5de79e0`, Elixir `243d14a` pour les kits d'usine). **Jamais modifiés, jamais commités** |
 | Firmware officiel | `PlayPlus_v1.3.0.ppf` à la racine du dépôt (fourni par le propriétaire, **jamais dans git**) |
 
 ## Règles absolues
@@ -64,6 +64,7 @@
 | Avrek OS 0.7.9 (sample par défaut par piste ; page mutes retirée) | `feat/sample-piste` | à confirmer sur la machine |
 | Avrek OS 0.8.0 (région ext : chroma et pool après la fin de l'image ; « ext ok » au menu) | `feat/region-ext` | à confirmer sur la machine (« ext ok ») |
 | Avrek OS 0.9.0 (**retour au 1.3 d'origine** + réglage « Toucher potards » ; chroma, pool, ext débranchés) | `feat/retour-1.3` | à confirmer sur la machine |
+| Invité **LXR-02** (firmware officiel d'Erica Synths, non modifié, sur notre carte Play+ : `guest/lxr02`) | `feat/lxr02` | à essayer sur la machine |
 
 ## Le fork de LOOM (fusion) — GELÉ depuis le 28/11
 

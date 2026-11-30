@@ -1,5 +1,9 @@
 # La LXR sur le Play+ : étude de faisabilité (30/11/2026)
 
+> **Mise à jour 30/11 (fin de matinée)** : la voie 2 est faite, à la demande du propriétaire : `guest/lxr02` (voir son
+> README et `docs/JOURNAL.md`). Le firmware officiel tourne non modifié au Play+ virtuel. Ce qui suit est l'étude
+> d'avant.
+
 Demandée par le propriétaire : peut-on faire tourner la boîte à rythmes LXR sur le Play+, comme les firmwares du
 FM-1 (Avrek OS, invités PGI) ? Rien n'est codé ici. Sources lues dans `~/src` : `lxr-sp` (Sonic Potions),
 `lxr02` (Erica Synths, `erica-synths/lxr-desktop-app` 5de79e0), `elixir` (dmajka/elixir 243d14a),

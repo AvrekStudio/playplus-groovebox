@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Cible playplus-1.3.0-own : l'invité LXR-02 (le firmware officiel d'Erica Synths, non modifié, sur notre carte
+Play+, guest/lxr02), construit par guest/lxr02/build_lxr02.py, avec sa carte SD (card.img, 64 kits d'usine).
+
+  * /Guests/LXR-02.pgi chargé depuis le menu d'allumage, init finie, carte SD lue ;
+  * le firmware démarre : son écran LCD (lu dans la mémoire de l'invité) montre du texte, l'image est envoyée ;
+  * le son est calculé (tours de DMA simulés) ;
+  * PLAY (bouton B7 de la matrice) : la LED START_STOP s'allume et la séquence fait du son (le kit 1 a un motif ? sinon
+    on pose des pas : pads de la rangée 1 = pas 1..16) ;
+  * l'encodeur (DATA) et le potard 1 (POT1) changent le texte du LCD.
+
+usage: TARGET=playplus-1.3.0-own scripts/test.sh vdev_own_lxr02   ($LXR_PGI : un .pgi déjà construit, avec card.img à côté)"""
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'vdev'))
+from device import CFW_RAM, ROOT, Checks, clean_card, cstr, open_device, snapshot_for, work_dir  # noqa: E402
+from vdev_guest_sd import out_peak, sd_put  # noqa: E402
+from vdev_own_loom import O  # noqa: E402
+import hle  # noqa: E402
+
+NAME = 'LXR-02'
+
+
+def syms(elf):
+    out = {}
+    for line in subprocess.run(['arm-none-eabi-nm', elf], capture_output=True, text=True).stdout.splitlines():
+        p = line.split()
+        if len(p) == 3:
+            out[p[2]] = int(p[0], 16)
+    return out
+
+
+def main():
+    check = Checks()
+    clean_card(sys.argv[1])
+    wd = work_dir()
+    pgi = os.environ.get('LXR_PGI')
+    if not pgi:
+        pgi = os.path.join(wd, 'lxr02.pgi')
+        sys.path.insert(0, os.path.join(ROOT, 'guest', 'lxr02'))
+        import build_lxr02
+        build_lxr02.build(pgi)
+    card = os.path.join(os.path.dirname(pgi), 'card.img')
+    S = syms(os.path.join(ROOT, 'guest', 'lxr02', 'build', 'lxr02.elf'))
+    snapshot_for(sys.argv[1])
+    img = os.path.join(wd, 'sd.img')
+    d = os.path.join(wd, 'shots')
+    os.makedirs(d, exist_ok=True)
+    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+    subprocess.run(['mmd', '-i', img, '::/Guests'], env=env, capture_output=True)
+    subprocess.run(['mdeltree', '-i', img, '::/Guests/' + NAME], env=env, capture_output=True)
+    try:
+        sd_put(img, '/Guests/%s.pgi' % NAME, open(pgi, 'rb').read())
+        subprocess.run(['mmd', '-i', img, '::/Guests/' + NAME], env=env, capture_output=True)
+        sd_put(img, '/Guests/%s/card.img' % NAME, open(card, 'rb').read())
+        s = open_device(sys.argv[1])
+        vp = s.vp
+        hle.enable_audio(vp)
+        st, m = 0, 0
+        for _ in range(60):
+            st = vp.r32(CFW_RAM)
+            m = st and vp.r32(st + 4) == 1 and vp.r32(st + O['menu'])
+            if m and vp.r32(m) == 1:
+                break
+            s.run_ms(200)
+        r = lambda k: vp.r32(st + O[k])                   # noqa: E731
+        g = lambda k: vp.r32(S[k])                        # noqa: E731
+        check('menu : %s listé' % NAME, m and cstr(vp, m + 8) == NAME + '.pgi', cstr(vp, m + 8) if m else '-')
+        s.tap(6, after_ms=100)
+        for _ in range(100):
+            if r('pgi') and r('ready'):
+                break
+            s.run_ms(200)
+        base = r('pgi')
+        check('%s chargé (grande zone SDRAM), init finie' % NAME, base == 0x81800000 and r('ready') == 1,
+              '%#x msg=%s' % (base, cstr(vp, r('msg')) if r('msg') else '-'))
+        check('carte SD de la LXR lue (card.img, 2 Mo)', g('card_blocks') == 4096, str(g('card_blocks')))
+
+        def diag():
+            print('DIAG', {k: g(k) for k in ('co_state', 'n_yield', 'y_slice', 'y_idle', 'n_audio', 'rounds', 'late', 'late_lock',
+                                             'late_off', 'late_fail', 'under', 'n_tim14') if k in S})
+
+        def lcd():
+            a = bytes(vp.mu.mem_read(S['lcd_ddram'], 128))
+            f = lambda b: ''.join(chr(c) if 32 <= c < 127 else '#' for c in b)  # noqa: E731
+            return f(a[0:16]) + '|' + f(a[0x40:0x50])
+        seen = set()
+        for _ in range(60):                               # démarrage : splash, kits lus sur la carte (virtuel lent)
+            s.run_ms(500)
+            seen.add(lcd())
+            if g('co_state') != 1:
+                break
+            if len(seen) > 3 and vp.r32(S['rounds']) > 200:
+                break
+        print('LCD vus :', sorted(seen))
+        diag()
+        check('le firmware tourne (coroutine active, rend la main)', g('co_state') == 1 and g('n_yield') > 10,
+              'état %d, %d rendues' % (g('co_state'), g('n_yield')))
+        check('le LCD de la LXR affiche du texte', any(t.replace('|', '').strip() for t in seen), str(sorted(seen))[:300])
+        check('le son est calculé (tours de DMA simulés)', g('rounds') > 100, str(g('rounds')))
+        check('image de l’invité envoyée', r('bitmap') == 1)
+        s.vp.eve.screenshot(os.path.join(d, 'own_lxr02_1_boot.png'), 2)
+        t0 = lcd()
+        s.turn(3, after_ms=800)
+        t1 = lcd()
+        check('encodeur (DATA) : le LCD change', t1 != t0, '%r -> %r' % (t0, t1))
+        s.vp.eve.screenshot(os.path.join(d, 'own_lxr02_2_enc.png'), 2)
+        for c in (0, 4, 8, 12):                           # pas 1, 5, 9, 13 (grille, rangée 1)
+            s.pad(0, c, hold_ms=80, after_ms=150)
+        s.tap(7, after_ms=200)                            # B7 = PLAY
+        led33 = 0
+        peak = 0
+        for _ in range(40):
+            s.run_ms(25)
+            peak = max(peak, out_peak(vp))
+            led33 |= (vp.mu.mem_read(S['leds'] + 4, 1)[0] >> 1) & 1
+        check('PLAY (B7) : LED START_STOP allumée', led33 == 1, bytes(vp.mu.mem_read(S['leds'], 5)).hex())
+        check('PLAY : la séquence fait du son', peak > 300, str(peak))
+        s.vp.eve.screenshot(os.path.join(d, 'own_lxr02_3_play.png'), 2)
+        t0 = lcd()
+        s.knob(0, 6, after_ms=800)                        # potard 1 = POT1
+        t1 = lcd()
+        check('potard 1 (POT1) : le LCD change', t1 != t0, '%r -> %r' % (t0, t1))
+        diag()
+        s.tap(7, after_ms=300)
+    finally:
+        subprocess.run(['mdel', '-i', img, '::/Guests/%s.pgi' % NAME], env=env, capture_output=True)
+        subprocess.run(['mdel', '-i', img, '::/Guests/boot.txt'], env=env, capture_output=True)
+        subprocess.run(['mdeltree', '-i', img, '::/Guests/' + NAME], env=env, capture_output=True)
+    return check.done()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1389,3 +1389,34 @@ Retours du propriétaire après essai des 9 firmwares :
   **Elixir** (dmajka, sur Felucca, avec émulateur web `web/emu/elixir_web.c` : même chemin que Skiff / Melodee /
   CoralFlower / Hortator) et CLATTER Pocket (SDK fm1_open). `lxr02-recomp` montre le firmware d'Erica non modifié
   au-dessus d'une carte virtuelle sur Cortex-M7. Recommandation : Elixir en invité d'abord ; la LXR-02 native plus tard.
+- **30/11, matin : la LXR-02 native en invité (voie 2), `guest/lxr02`.** Demande du propriétaire, avec sa matrice
+  (`docs/correspondance/lxr02.json`, faite sur la page « Câblage LXR-02 → Play+ »). Le firmware officiel d'Erica Synths
+  (`erica-synths/lxr-desktop-app` `5de79e0`, cloné dans `~/src/lxr02`, **non modifié**) est compilé par
+  `arm-none-eabi-gcc` (le compilateur d'Erica ; paquets `gcc-arm-none-eabi libnewlib-arm-none-eabi`, cmake, ninja :
+  `scripts/setup.sh` les signale) avec ses options fichier par fichier (sa configuration CMake), 87 fichiers, newlib-nano,
+  lié à 0x81800000 (grande zone de 8 Mo) : `LXR-02.pgi` 256 Ko, 3 Mo de mémoire en tout (dont la carte SD de 2 Mo).
+  Le principe vient de `lxr02-recomp` (gregsadetsky) : chaque périphérique de la STM32 devient une variable en RAM
+  (`gen/lxr_remap.h`, `gen/core_cm7.h` pour SCB/NVIC/SysTick/DWT/FPU — sans ça `SCB_EnableDCache()` du main() de la LXR
+  invaliderait le cache du Play+) ; nos fichiers : `shim/`, `hal.c` (corps des fonctions HAL de ST), `board.c` (la
+  carte), `syscalls.c`, `lxr02.ld`, `build_lxr02.py`, `font5x7.h` (police BSD d'Adafruit, pour l'écran).
+  **Temps réel** : le main() de la LXR tourne dans une **coroutine** (pile à lui, `co_switch` en assembleur) ; il rend
+  la main dans `lxr_board_hook()` (appelé par chaque fonction HAL) après 2 ms (jusqu'à 8 si la réserve de son est
+  basse) ou dans HAL_Delay. Dans ce crochet : SysTick au temps réel (DWT du Play+), tours de DMA I2S (64 trames)
+  quand la réserve a de la place et que le bloc suivant est calculé, TIM14 (horloge du séquenceur, écran) au compte des
+  trames calculées, TIM2 s'il est en marche. L'interruption audio ne fait que recopier la réserve (1024 trames, ~23 ms).
+  **Piège trouvé** : sur la LXR-02, le son n'est PAS calculé sous interruption (TIM2 ne tourne que pendant les
+  sauvegardes, `USE_INTERRUPT_ONLY_DURING_SAVE_PROJ`) mais par `soundengine_process()` dans la boucle principale ; et
+  l'horloge du séquenceur est `systick_ticks` (TIM14, 4 kHz). Première version (calcul dans l'interruption audio) :
+  50 % de sous-alimentation ; version actuelle : zéro en régime établi au virtuel.
+  Écran : le LCD 2 x 16 (HD44780 décodé sur ses broches, caractères faits main compris) dessiné en points, VOICE / PERF /
+  LOAD / SAVE au-dessus, SHIFT / PLAY / REC / COPY en dessous (allumés comme leurs LED). LED des boutons de la LXR sur
+  les pads de la matrice (pas rouges, voix jaunes, OSC… bleus, BAR verts ; éteints en faible). Potards 1-4 (sans fin à
+  deux curseurs sur la LXR) : un cran = 2,5° jusqu'à ce que la LXR compte un cran ; faders : valeur absolue (pleins au
+  départ) ; potard 5 = VOLUME (analogique sur la LXR : ici le gain de sortie, 75 % au départ). Prises : seules celles du
+  DAC2 « branchées » (la LXR y envoie toutes les voix) ; on additionne les deux DAC. Carte SD : `card.img` (FAT 2 Mo, les
+  64 premiers kits d'usine de la LXR-02 dans /PROJ00, depuis Elixir `assets/kits/factory`) dans `/Guests/LXR-02/`,
+  gardée en RAM, réécrite en entier 2 s après la dernière écriture de la LXR (bande SAUV). MIDI : pas encore (les octets
+  sortants sont jetés). `vdev_own_lxr02` 11/11 (démarrage « Sonic Potions / LXR2 Drums V 1.7 », carte lue, écran,
+  encodeur, POT1, pas + PLAY : LED et son, zéro sous-alimentation en régime). **Pas encore sur la machine.** À
+  surveiller là-bas : la charge (le calcul de la LXR prend ~50 % d'un 216 MHz avec TCM ; ici SDRAM avec cache), la
+  réserve (bande SOUS), la sauvegarde de 2 Mo (bloque l'écran de la LXR ~1-2 s, le son continue).
