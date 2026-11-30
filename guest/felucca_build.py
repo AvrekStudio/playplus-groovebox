@@ -58,6 +58,16 @@ def gen_elixir(repo):
     return [gen]
 
 
+def gen_choralroot(repo):
+    """les en-têtes de tools/build.py generate(), puis ceux que tools/emu/build.sh refait à chaque fois (programmes
+    d'usine du P5, dispositions compilées)"""
+    gen = gen_skiff(repo)[0]
+    for tool, h in (('tools/gen_prophet_factory.py', 'melodee_prophet_factory.h'), ('tools/gen_layout.py', 'cr_layouts.h')):
+        if not os.path.exists(os.path.join(gen, h)):
+            run([sys.executable, tool, os.path.join(gen, h)], cwd=repo)
+    return [gen]
+
+
 def gen_sloop_like(repo):
     """les en-têtes de tools/build.py generate() (police, icônes, tables, samples, kits, patchs FM6, logo)"""
     gen = os.path.join(repo, 'build', 'gen')
@@ -90,6 +100,10 @@ FW = {
     'elixir': dict(name='ELIXIR', repo='elixir', url='https://github.com/dmajka/elixir', commit='243d14a',
                    gen=gen_elixir, inc=['firmware/src', 'firmware/hal', 'web/emu', 'tests'], harness=True, big=True,
                    defs=['-DELIXIR_VERSION="PLAY+"']),
+    'choralroot': dict(name='CHORALROOT', repo='ChoralRootFM1', url='https://github.com/Quixotic7/ChoralRootFM1',
+                       commit='66ea841', gen=gen_choralroot, inc=['firmware/src', 'firmware/hal', 'tools/emu', 'tests'],
+                       harness=True, big=True, std='gnu11', pre=['coralflower/shim'],
+                       defs=['-DFELUCCA_VERSION="ChoralRoot 0.46 Play+"', '-DFELUCCA_SLICER=0', '-D_Thread_local=']),
     'jangada': dict(name='JANGADA', repo='jangada', url='https://github.com/zednaked/jangada', commit='b546675',
                     gen=gen_skiff, inc=['firmware/src', 'firmware/hal']),
     'karma': dict(name='KARMA', repo='karma-fm1', url='https://github.com/eatyourgreensstudio-dotcom/karma-fm1',

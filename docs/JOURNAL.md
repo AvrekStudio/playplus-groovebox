@@ -7,6 +7,9 @@ les plus récentes sont en bas.
 
 ## État actuel (à tenir à jour)
 
+- **30/11, 22 h : ChoralRoot (Quixotic7, 0.46) en invité** (`guest/choralroot`, `guest/FELUCCA.md`). `vdev_own_felucca`
+  11/11 au virtuel ; matrice par défaut = celle de CoralFlower (en attendant celle du propriétaire). Page de câblage :
+  ChoralRoot ajouté (façade, rôles, 10 combinaisons, **122 captures d'écran** par groupe). Pas encore sur la machine.
 - **30/11, soir : Avrek OS 0.10.0, CHIP (moteur `.psyn` de Polyend, MIT) à la place de DIRT** (`cfw/src/chip.c`).
   Réglage du menu d'allumage « DIRT : d'origine / CHIP » ; `/Synths/CHIP.psyn` chargé en OCRAM au passage au Play+
   d'origine ; 4 cases de la vtable des voix DIRT détournées. `vdev_own_chip` 11/11. **Pas encore sur la machine.**
@@ -1529,3 +1532,11 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
 - `/avrek.txt` passe à 2 caractères (toucher, DIRT) ; `vdev_own_touch` mis à jour (« 10 »).
 - Piège : l'OCRAM garde son contenu au redémarrage à chaud → l'état de chip.c est effacé quand le réglage est
   « d'origine ».
+
+### 30/11/2026 (22 h) — ChoralRoot : page de câblage et invité
+
+- Demande : l'outil de mapping de ChoralRoot avec les captures (pop-ups compris), et préparer l'intégration.
+- L'émulateur web de ChoralRoot est retiré ; son émulateur Mac (`tools/emu`) a un mode sans fenêtre avec scripts et
+  captures : compilé pour Linux (SDL2, `os/lock.h` et MIDI bouchés), 122 écrans en 4 s (`guest/choralroot/captures`).
+- Invité : la moitié firmware de cet émulateur (`emu_fw.c`) + notre couche (`plat_choralroot.c`) + `webapi_pgi.h`.
+  Compilé du premier coup (3,7 Mo dans la zone de 8 Mo). Racine C4 = pad 7,4 pour le test du son.
