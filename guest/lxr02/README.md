@@ -36,10 +36,22 @@ puis le chargement des kits). Sans `card.img`, elle démarre sans carte (« No C
 | SHIFT, PLAY, REC, COPY | Shift, B7, B8, B9 |
 | VOICE, PERF, LOAD, SAVE | Patterns (B2), Fill (B1), B0, B3 |
 
-Les LED de la LXR s'allument sur les pads (pas en rouge, voix en jaune, OSC… en bleu, BAR en vert ; éteintes en
-faible). L'écran montre le LCD de la LXR et l'état de VOICE / PERF / LOAD / SAVE et SHIFT / PLAY / REC / COPY. Bandes :
-CARTE (carte lue), SAUV (morceaux de la carte écrits), VOL, SOUS (trames de son manquées : doit rester à 0), RES (réserve de son la plus basse de la dernière
-seconde, en ms : 20-23 normal, proche de 0 = la LXR peine à suivre).
+Les LED de la LXR s'allument sur les pads. Chaque pad a deux états, chacun avec sa couleur et sa luminosité :
+**allumé** (la LED du bouton LXR relié est allumée) et **éteint**. Par défaut (`colors_default` dans `board.c`) :
+la famille du bouton relié (pas rouge-orangé, voix jaune, OSC… MIX bleu, BAR vert, VOICE… SAVE blanc, SHIFT… COPY
+violet), allumé à 100 %, éteint à 8 % de la même couleur ; un pad sans bouton reste noir.
+
+**`/Guests/LXR-02/map.json`** (facultatif) : le JSON de la page « Câblage LXR-02 → Play+ »
+(`lxr02-playplus-map/1`). Lu au lancement, sans rien reconstruire : il remplace le câblage compilé (`links`, sauf les
+liens Shift) et applique `pad_colors` : `[{pad, on:"#rrggbb", on_level:0..100, off:"#rrggbb", off_level:0..100}]`
+(pad = index 0..159 de la grille du Play+). L'outil **Peindre** de la page remplit ces couleurs. Sans fichier : le
+câblage de `docs/correspondance/lxr02.json` compilé dans l'invité. `build_lxr02.py` compile aussi les `pad_colors`
+de ce fichier s'il en a (`map_col`).
+
+L'écran montre le LCD de la LXR et l'état de VOICE / PERF / LOAD / SAVE et SHIFT / PLAY / REC / COPY. Bandes :
+CARTE (carte lue), SAUV (morceaux de la carte écrits), MAP (`int` = câblage compilé, `SD` = map.json lu, `err` = map.json
+illisible, câblage compilé gardé), VOL, SOUS (trames de son manquées : doit rester à 0), RES (réserve de son la plus
+basse de la dernière seconde, en ms : 20-23 normal, proche de 0 = la LXR peine à suivre).
 
 ## Construire
 

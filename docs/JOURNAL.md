@@ -1455,3 +1455,20 @@ Retours du propriétaire après essai des 9 firmwares :
      le code de banque est `loom_samples.js` de LOOM-8 (MPL-2.0) : vérifié sous Node, image identique octet pour octet à
      `loom_samples.py` (breaks + usine, usine seule, un WAV à moi). Source de la page hors git : `/home/claude/mapper/`
      (`index.html`, `src/library.js`, `src/loom_samples_core.js`).
+
+### 30/11/2026 (après-midi) — LXR-02 : couleurs des pads et outil Peindre
+
+Demande : peindre les pads dans la page de câblage LXR, deux états par pad (allumé / éteint), chacun avec couleur et
+luminosité, pré-remplis avec les couleurs déjà choisies.
+
+- **Invité** (`guest/lxr02/board.c`) : tables `col_on` / `col_off` par pad (160), `colors_default()` (couleurs de
+  famille, éteint = 8 %), `leds_out()` n'envoie que les pads qui changent (`pad_last`). Un mini lecteur JSON (sans libc
+  de parsing, objets plats seulement) lit `/Guests/LXR-02/map.json` au lancement : câblage (`links`) et `pad_colors`.
+  Le câblage compilé reste la base ; bande MAP (`int` / `SD` / `err`). `build_lxr02.py` compile aussi `pad_colors`.
+- **Page** « Câblage LXR-02 → Play+ » : outils Câbler / Peindre / Gommer ; peindre = clic ou glisser, clic droit =
+  pipette, boutons de famille, « Tout remettre par défaut » ; un pad montre son allumé en haut, son éteint en bas ;
+  `pad_colors` dans le JSON (tous les pads reliés ou peints, `painted` dit lesquels ont été peints), relu à l'import ;
+  Annuler couvre aussi la peinture. Corrigé : le chemin affiché est `/Guests/LXR-02/map.json`. Vérifié sous jsdom.
+- **Test** `vdev_own_lxr02` 18/18 : map.json lu (MAP = SD), pas 1 peint éteint bleu 50 % = 0x00007F, posé vert 100 %,
+  pas 5 non peint = défaut (0x140300).
+- À voir sur la machine : rendu réel des luminosités faibles (les LED du Play+ ne sont peut-être pas linéaires).

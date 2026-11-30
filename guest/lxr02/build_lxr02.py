@@ -197,6 +197,13 @@ def gen_map():
            '#define MAP_ENC_PUSH 41', '#define MAP_VOLUME 20', '#define MAP_ENC %d' % int(enc),
            arr('signed char', 'map_pad', pad), arr('signed char', 'map_btn', btn), arr('signed char', 'map_knob', knob),
            arr('short', 'map_led_pad', led_pad), arr('unsigned char', 'map_led_grp', [led_group(i) for i in range(41)])]
+    cols = [c for c in m.get('pad_colors', []) if 0 <= int(c.get('pad', -1)) < 160]
+    if cols:                                       # (outil Peindre de la page : couleur et luminosité par état)
+        hx = lambda v: int(str(v).lstrip('#')[:6] or '0', 16)  # noqa: E731
+        out += ['#define MAP_HAS_COLORS 1', '#define MAP_NCOL %d' % len(cols),
+                'static const unsigned int map_col[%d][5] = {%s};' % (len(cols), ', '.join(
+                    '{%d, 0x%06X, %d, 0x%06X, %d}' % (int(c['pad']), hx(c.get('on', '#000000')), int(c.get('on_level', 100)),
+                                                       hx(c.get('off', '#000000')), int(c.get('off_level', 100))) for c in cols))]
     open(os.path.join(GEN, 'map_lxr.h'), 'w').write('\n'.join(out) + '\n')
 
 

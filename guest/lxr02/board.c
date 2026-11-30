@@ -773,45 +773,234 @@ static void draw(void)
     host->screen(fb, 0, 240, 0);
 }
 
-/* ================================================================================================ LED des pads */
-static int16_t pad_last[160];
-static void pad_color(int grp, int on, unsigned *r, unsigned *g, unsigned *b)
+/* ================================================================================================ LED des pads
+ * Chaque pad a deux couleurs déjà réglées à leur luminosité : allumé (la LED de la LXR reliée à ce pad est allumée) et
+ * éteint. Par défaut, d'après la famille du bouton relié (map_led_grp : pas rouge-orangé, voix jaune, OSC… bleu, BAR
+ * vert, VOICE… blanc, SHIFT… violet), éteint = 1/12 de la même couleur ; un pad sans bouton : noir. La page de câblage
+ * (outil Peindre) peut tout changer : « pad_colors » de map.json (couleur + luminosité 0..100 par état). */
+static signed char m_pad[160], m_btn[32], m_knob[15];   /* la matrice en service (compilée, ou map.json) */
+static uint32_t col_on[160], col_off[160];          /* 0xRRGGBB, luminosité comprise */
+static uint32_t pad_last[160];
+static char map_state[4] = "int";                  /* bande MAP : « int » compilée, « SD » map.json, « err » */
+static uint32_t rgb_level(uint32_t rgb, uint32_t lvl)
 {
-    static const unsigned char col[6][3] = {
-        {255, 40, 0},       /* 0 pas 1..16 */
-        {255, 190, 0},      /* 1 voix */
-        {0, 110, 255},      /* 2 OSC, AEG… (SELECT) */
-        {0, 255, 90},       /* 3 BAR */
-        {255, 255, 255},    /* 4 VOICE, PERF, LOAD, SAVE */
-        {200, 0, 255},      /* 5 SHIFT, PLAY, REC, COPY */
-    };
-    const unsigned d = on ? 1u : 12u;
-    *r = col[grp][0] / d;
-    *g = col[grp][1] / d;
-    *b = col[grp][2] / d;
+    if (lvl > 100u)
+        lvl = 100u;
+    return (((rgb >> 16) & 255u) * lvl / 100u) << 16 | (((rgb >> 8) & 255u) * lvl / 100u) << 8 | ((rgb & 255u) * lvl / 100u);
+}
+static void colors_default(void)
+{
+    static const uint32_t fam[6] = {0xFF2800, 0xFFBE00, 0x006EFF, 0x00FF5A, 0xFFFFFF, 0xC800FF};
+    int p;
+    for (p = 0; p < 160; p++) {
+        const int x = m_pad[p];
+        if (x >= 0 && x <= 40) {
+            col_on[p] = fam[map_led_grp[x]];
+            col_off[p] = rgb_level(fam[map_led_grp[x]], 8u);
+        } else if (x == MAP_ENC_PUSH) {
+            col_on[p] = col_off[p] = 0x202020;
+        } else
+            col_on[p] = col_off[p] = 0;
+    }
+#ifdef MAP_HAS_COLORS
+    for (p = 0; p < MAP_NCOL; p++) {                /* les couleurs de docs/correspondance/lxr02.json */
+        col_on[map_col[p][0]] = rgb_level(map_col[p][1], map_col[p][2]);
+        col_off[map_col[p][0]] = rgb_level(map_col[p][3], map_col[p][4]);
+    }
+#endif
 }
 static void leds_out(void)
 {
-    int i;
-    for (i = 0; i < 41; i++) {
-        const int p = map_led_pad[i];
-        int on;
-        if (p < 0)
-            continue;
-        on = led_on(i);
-        if (pad_last[p] != on) {
-            unsigned r, g, b;
-            pad_last[p] = (int16_t)on;
-            pad_color(map_led_grp[i], on, &r, &g, &b);
-            host->led((unsigned)p, r, g, b);
+    int p;
+    for (p = 0; p < 160; p++) {
+        const int x = m_pad[p];
+        const uint32_t c = (x >= 0 && x <= 40 && led_on(x)) ? col_on[p] : col_off[p];
+        if (pad_last[p] != c) {
+            pad_last[p] = c;
+            host->led((unsigned)p, (c >> 16) & 255u, (c >> 8) & 255u, c & 255u);
         }
     }
+}
+
+/* ---- /Guests/LXR-02/map.json (page de câblage, format « lxr02-playplus-map/1 ») : un petit lecteur JSON pour
+ * ses deux tableaux d'objets plats, « links » {lxr, lxr_num, playplus, shift} et « pad_colors » {pad, on, on_level,
+ * off, off_level}. Illisible : la matrice compilée reste. */
+static char mj_txt[64 * 1024];
+struct mj_obj { char k[12][16]; char v[12][24]; int n; };
+static const char *mj_ws(const char *p, const char *e)
+{
+    while (p < e && (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t' || *p == ','))
+        p++;
+    return p;
+}
+static const char *mj_str(const char *p, const char *e, char *o, int max)
+{   /* p sur le guillemet ; copie (tronquée), saute les échappements */
+    int n = 0;
+    for (p++; p < e && *p != '"'; p++) {
+        if (*p == '\\' && p + 1 < e)
+            p++;
+        if (n < max - 1)
+            o[n++] = *p;
+    }
+    o[n] = 0;
+    return p < e ? p + 1 : e;
+}
+static const char *mj_skip(const char *p, const char *e)
+{   /* une valeur quelconque (pour les clés qu'on ne lit pas) */
+    int d = 0;
+    char tmp[2];
+    do {
+        p = mj_ws(p, e);
+        if (p >= e)
+            return e;
+        if (*p == '"')
+            p = mj_str(p, e, tmp, 2);
+        else if (*p == '{' || *p == '[')
+            d++, p++;
+        else if (*p == '}' || *p == ']')
+            d--, p++;
+        else
+            while (p < e && *p != ',' && *p != '}' && *p != ']')
+                p++;
+        if (d > 0)
+            while (p < e && (*p == ':' || *p == ' ' || *p == ','))
+                p++;
+    } while (d > 0 && p < e);
+    return p;
+}
+static const char *mj_object(const char *p, const char *e, struct mj_obj *o)
+{   /* p sur '{' : les paires clé / valeur simples ; une valeur objet ou tableau est sautée */
+    o->n = 0;
+    for (p++;;) {
+        char key[16];
+        p = mj_ws(p, e);
+        if (p >= e || *p == '}')
+            return p < e ? p + 1 : e;
+        if (*p != '"')
+            return e;
+        p = mj_str(p, e, key, sizeof key);
+        p = mj_ws(p, e);
+        if (p >= e || *p != ':')
+            return e;
+        p = mj_ws(p + 1, e);
+        if (p < e && (*p == '{' || *p == '['))
+            p = mj_skip(p, e);
+        else if (o->n < 12) {
+            int i = o->n++, n = 0;
+            memcpy(o->k[i], key, sizeof key);
+            if (p < e && *p == '"')
+                p = mj_str(p, e, o->v[i], 24);
+            else {
+                while (p < e && *p != ',' && *p != '}' && *p != ' ' && *p != '\n' && n < 23)
+                    o->v[i][n++] = *p++;
+                o->v[i][n] = 0;
+            }
+        } else
+            p = mj_skip(p, e);
+    }
+}
+static const char *mj_get(const struct mj_obj *o, const char *k)
+{
+    int i;
+    for (i = 0; i < o->n; i++)
+        if (!strcmp(o->k[i], k))
+            return o->v[i];
+    return 0;
+}
+static int mj_int(const char *s, int def)
+{
+    int v = 0, neg = 0;
+    if (!s || !*s)
+        return def;
+    if (*s == '-')
+        neg = 1, s++;
+    if (*s < '0' || *s > '9')
+        return def;
+    while (*s >= '0' && *s <= '9')
+        v = v * 10 + (*s++ - '0');
+    return neg ? -v : v;
+}
+static uint32_t mj_hex(const char *s)
+{
+    uint32_t v = 0;
+    int i;
+    if (!s || s[0] != '#')
+        return 0;
+    for (i = 1; i <= 6 && s[i]; i++)
+        v = v << 4 | (uint32_t)(s[i] <= '9' ? s[i] - '0' : (s[i] | 32) - 'a' + 10);
+    return v & 0xFFFFFFu;
+}
+static int mj_link(const struct mj_obj *o)
+{   /* un lien -> m_pad / m_btn / m_knob (mêmes règles que build_lxr02.py gen_map) */
+    static const char *const ana[11] = {"POT1", "POT2", "POT3", "POT4", "FADER1", "FADER2", "FADER3", "FADER4",
+                                        "FADER5", "FADER6", "FADER7"};
+    static const signed char anav[11] = {0, 1, 2, 3, 8, 9, 10, 11, 12, 13, MAP_VOLUME};
+    const char *x = mj_get(o, "lxr"), *pp = mj_get(o, "playplus"), *sh = mj_get(o, "shift");
+    int i, v = -1, n;
+    if (!x || !pp || (sh && sh[0] == 't'))
+        return 0;                                   /* (couche Shift : pas encore) */
+    if (!strcmp(x, "ENC"))
+        return 1;
+    for (i = 0; i < 11; i++)
+        if (!strcmp(x, ana[i])) {
+            if (pp[0] == 'k' && (n = mj_int(pp + 5, -1)) >= 0 && n < 15)
+                m_knob[n] = anav[i];
+            return 1;
+        }
+    v = !strcmp(x, "ENC_PUSH") ? MAP_ENC_PUSH : mj_int(mj_get(o, "lxr_num"), -1);
+    if (v < 0 || v > MAP_ENC_PUSH)
+        return 0;
+    if (pp[0] == 'p' && (n = mj_int(pp + 4, -1)) >= 0 && n < 160)
+        m_pad[n] = (signed char)v;
+    else if (pp[0] == 'b' && (n = mj_int(pp + 4, -1)) >= 0 && n < 32)
+        m_btn[n] = (signed char)v;
+    else
+        return 0;
+    return 1;
+}
+static void map_load(void)
+{
+    int n = host->file_read("map.json", mj_txt, sizeof mj_txt - 1), nl = 0, p;
+    const char *q, *e;
+    struct mj_obj o;
+    static signed char sv_pad[160], sv_btn[32], sv_knob[15];
+    if (n <= 0)
+        return;
+    mj_txt[n] = 0;
+    e = mj_txt + n;
+    if (!strstr(mj_txt, "lxr02-playplus-map/1") || !(q = strstr(mj_txt, "\"links\""))) {
+        memcpy(map_state, "err", 4);
+        return;
+    }
+    memcpy(sv_pad, m_pad, sizeof m_pad), memcpy(sv_btn, m_btn, sizeof m_btn), memcpy(sv_knob, m_knob, sizeof m_knob);
+    memset(m_pad, -1, sizeof m_pad), memset(m_btn, -1, sizeof m_btn), memset(m_knob, -1, sizeof m_knob);
+    q = strchr(q, '[');
+    for (q = q ? q + 1 : e; (q = mj_ws(q, e)) < e && *q == '{';) {
+        q = mj_object(q, e, &o);
+        nl += mj_link(&o);
+    }
+    if (!nl) {                                      /* rien de lisible : la matrice compilée */
+        memcpy(m_pad, sv_pad, sizeof m_pad), memcpy(m_btn, sv_btn, sizeof m_btn), memcpy(m_knob, sv_knob, sizeof m_knob);
+        memcpy(map_state, "err", 4);
+        return;
+    }
+    memcpy(map_state, "SD", 3);
+    colors_default();
+    if ((q = strstr(mj_txt, "\"pad_colors\"")) && (q = strchr(q, '[')))
+        for (q++; (q = mj_ws(q, e)) < e && *q == '{';) {
+            q = mj_object(q, e, &o);
+            p = mj_int(mj_get(&o, "pad"), -1);
+            if (p >= 0 && p < 160) {
+                col_on[p] = rgb_level(mj_hex(mj_get(&o, "on")), (uint32_t)mj_int(mj_get(&o, "on_level"), 100));
+                col_off[p] = rgb_level(mj_hex(mj_get(&o, "off")), (uint32_t)mj_int(mj_get(&o, "off_level"), 100));
+            }
+        }
 }
 
 /* ============================================================================================ bandes latérales */
 static char b_sd[6], b_und[6], b_vol[6], b_sav[8], b_res[6];
 static const char *bands[16] = {"LXR", "02", "CARTE", b_sd, "SAUV", b_sav, "VOL", b_vol,
-                                "SOUS", b_und, "RES", b_res, 0, 0, 0, 0};
+                                "SOUS", b_und, "RES", b_res, "MAP", map_state, 0, 0};
 static void num(char *o, uint32_t v)
 {
     char t[8];
@@ -877,15 +1066,18 @@ static void init(const struct pgi_host *h)
         adc_write(8u + (uint32_t)i, (uint16_t)(fader[i] << 4));
     }
     memset(lcd_ddram, ' ', sizeof lcd_ddram);
+    memcpy(m_pad, map_pad, sizeof m_pad), memcpy(m_btn, map_btn, sizeof m_btn), memcpy(m_knob, map_knob, sizeof m_knob);
+    colors_default();
+    map_load();                                      /* /Guests/LXR-02/map.json : câblage et couleurs */
     for (i = 0; i < 160; i++) {
-        pad_last[i] = -1;
+        pad_last[i] = 0xFFFFFFFFu;
         host->led((unsigned)i, 0, 0, 0);
     }
     co_start();
 }
 static void knob(int k, int32_t d)
 {
-    const int a = map_knob[k];
+    const int a = m_knob[k];
     if (a >= 0 && a < 4) {
         pot_q[a] += d;
         if (pot_q[a] > 24)
@@ -906,9 +1098,9 @@ static void event(unsigned int kind, unsigned int a, unsigned int b)
 {
     int x = -1;
     if (kind == PGI_EV_PAD && a < 160)
-        x = map_pad[a];
+        x = m_pad[a];
     else if (kind == PGI_EV_BUTTON && a < 32)
-        x = map_btn[a];
+        x = m_btn[a];
     else if (kind == PGI_EV_KNOB && a < 15) {
         knob((int)a, (int32_t)b);
         return;
