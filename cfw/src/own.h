@@ -107,6 +107,7 @@ struct own {
     u32 pv_keys;                        /* touches du clavier tenues (bit = rangée 6 ou 7 x 16 + colonne) */
     u32 pv_led[160];                    /* couleur écrite pour chaque pad (0x1000000 | rgb ; 0 = à écrire) */
     u8 pv_ws[8][40];                    /* le pas modèle (work step) de chaque piste, octets 4..43 */
+    u8 ext;                             /* (0.8.0) région ext : 0 pas vérifiée, 1 bonne, 2 absente (own.c ext_ok) */
     u32 pv_ms;                          /* dernière mise à jour des LED */
     u8 pv_sset;                         /* (0.7.9) pistes qui ont reçu leur sample par défaut (bit t) */
     u32 pv_sms;
@@ -155,6 +156,7 @@ void og_draw(struct own *s);            /* compose et envoie l'image (invité + 
 void piste_install(struct own *s);
 void piste_tick(struct own *s);
 int piste_owns(u32 i);
+int ext_ok(struct own *s);                                       /* own.c (0.8.0) */
 int pool_button(struct own *s, void *l, u32 a, u32 b, u32 c);   /* pool.c (0.7.8) */
 void pool_tick(struct own *s);
 void *pool_obj(void);
