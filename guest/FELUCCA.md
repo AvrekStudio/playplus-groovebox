@@ -1,6 +1,6 @@
 # Firmwares de la famille Felucca sur le Play+ (Avrek OS 0.6.0)
 
-Neuf firmwares du FM-1 tournent en invités PGI, **sans toucher à leur code** : on compile leurs propres sources
+Dix firmwares du FM-1 tournent en invités PGI, **sans toucher à leur code** : on compile leurs propres sources
 comme le font leurs tests ou leur émulateur web, contre le Play+. Licences GPL-3.0 : les `.pgi` sont pour un usage
 personnel, ne pas les distribuer.
 
@@ -14,9 +14,10 @@ personnel, ne pas les distribuer.
 | Melodee | keremimo/melodee (`165d177a`) | son émulateur web `web/emu/melodee_web.c` → `webapi_pgi.h` | 8 Mo | non |
 | CoralFlower | FicusFicusov/CoralFlower (`46790b9`) | son émulateur web `tools/emu/web/emu_web.c` → `webapi_pgi.h` | 8 Mo | flash.bin |
 | Hortator | DeadActive/hortator (`44c9ad4`) | le cœur de son simulateur `tests/sim_core.c` → `webapi_pgi.h` | 8 Mo | flash.bin |
+| Elixir | dmajka/elixir (`243d14a`) | son émulateur web `web/emu/elixir_web.c` → `webapi_pgi.h` ; bibliothèque : `import.ktlb` / `import.ktbk` (voir `elixir/plat_elixir.c`) | 8 Mo | flash (morceaux) |
 | X0X | charlesvestal/fm1-x0x (`6515e77`) | `firmware/src/app/plat.h` réalisée comme FM1 Tonic (`x0x/plat_x0x.c`) | 2 Mo | fichiers |
 
-- Construire : `guest/felucca_build.py <nom>` (sloop, orbit, karma, jangada, skiff, melodee, coralflower, hortator) ;
+- Construire : `guest/felucca_build.py <nom>` (sloop, orbit, karma, jangada, skiff, melodee, coralflower, hortator, elixir) ;
   X0X : `guest/x0x/build_x0x.py`. Les dépôts sont clonés dans `~/src`, à leur commit, jamais modifiés.
 - Les harnais de test et émulateurs supposent un PC : `sdk/hostshim/` remplace stdio, stdlib, pthread… par des
   bouchons (ce qu'ils écrivent dans des fichiers ne sert pas ici), `sdk/hostlibc.c`, `sdk/libm_lite.c` (sin, exp, pow…

@@ -19,8 +19,8 @@
  *     (app_frame) : même cadence ici, au fil de pgi tick ;
  *   - LED : plat_lights -> LED des pads (clavier et boutons) ;
  *   - ressources (909 cymbales, grands caractères) : res.bin de LOOM-8 intégré à l'image (res_blob.S).
- * Ce qui ne l'est pas (bouchons) : second cœur (LOOM fait tout sur le premier), Bluetooth, USB, MIDI,
- * banque de samples utilisateur. Sauvegarde : fichiers sur la carte SD (/Guests/LOOM-8/, voir plus bas). */
+ * Banque de samples : samples.bin sur la carte, sinon celle d'usine (voir bank_boot).
+ * Ce qui ne l'est pas (bouchons) : second cœur (LOOM fait tout sur le premier), Bluetooth, USB, MIDI. Sauvegarde : fichiers sur la carte SD (/Guests/LOOM-8/, voir plus bas). */
 #include <stdint.h>
 #include <string.h>
 #include "plat.h"
@@ -606,7 +606,39 @@ int plat_store_save(uint32_t obj, const void *src, uint32_t len)
     return 0;
 }
 int plat_store_room(void) { return -1; }
-const uint8_t *plat_data(uint32_t off) { (void)off; return 0; }
+/* ---- banque de samples (Avrek, 30/11) : les trois fenêtres de flash de LOOM (dsp/sample.h SMP_REG*, 216 Ko)
+ * en RAM, vues par plat_data comme la flash du FM-1. Au démarrage : /Guests/LOOM-8/samples.bin (l'image de banque
+ * que fabrique la page de câblage, partie « Bibliothèque », ou tools/loom_samples.py build : en-tête « LSMP » à
+ * l'offset 0, adresses virtuelles d'une fenêtre à la suivante), sinon la banque d'usine intégrée à l'image (les
+ * 12 samples des kits et instruments, loom_samples.py build … factory : bank_blob.S). LOOM ne l'écrit jamais ici
+ * (son envoi par USB n'existe pas sur le Play+) : plat_data_erase / plat_data_write restent refusés. */
+static uint8_t pp_bank[SMP_BANK_SIZE];
+volatile uint32_t pp_bank_src;                      /* (lu par vdev_own_loom_bank) 0 rien, 1 samples.bin, 2 banque d'usine intégrée */
+extern const uint8_t loom_bank[], loom_bank_end[];
+static void bank_boot(void)
+{
+    int n = -1;
+    memset(pp_bank, 0xFF, sizeof pp_bank);
+    if (host->abi >= 3 && host->file_read)
+        n = host->file_read("samples.bin", pp_bank, sizeof pp_bank);
+    if (n >= 64 && pp_bank[0] == 'L' && pp_bank[1] == 'S' && pp_bank[2] == 'M' && pp_bank[3] == 'P') {
+        pp_bank_src = 1;
+        return;
+    }
+    memset(pp_bank, 0xFF, sizeof pp_bank);
+    if ((uint32_t)(loom_bank_end - loom_bank) <= sizeof pp_bank) {
+        memcpy(pp_bank, loom_bank, (size_t)(loom_bank_end - loom_bank));
+        pp_bank_src = 2;
+    }
+}
+const uint8_t *plat_data(uint32_t off)
+{
+    int r;
+    for (r = 0; r < 3; r++)
+        if (off >= smp_reg_off(r) && off < smp_reg_off(r) + smp_reg_size(r))
+            return pp_bank + smp_reg_v(r) + (off - smp_reg_off(r));
+    return 0;
+}
 
 /* ---- ressources : res.bin de LOOM-8, intégré par res_blob.S ----------------------------------- */
 extern const uint8_t loom_res[], loom_res_end[];
@@ -758,6 +790,7 @@ static void init(const struct pgi_host *h)
     for (uint32_t i = 0; i < SG_N + 9u; i++)
         sg_led[i] = 0xff000000u;                    /* (sg_leds : tout à écrire la première fois) */
     st_boot();                                      /* les objets sauvegardés, avant que l'app ne les lise */
+    bank_boot();                                    /* la banque de samples, avant que l'app ne la lise */
     palette_set(APP_PALETTE);
     app_init();
     lcd_fill(0, 0, 240, 240, 0);

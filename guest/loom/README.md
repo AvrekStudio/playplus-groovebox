@@ -46,5 +46,13 @@ Play+ virtuel : le projet revient après un redémarrage complet.
 - Second cœur (LOOM-8 calcule tout sur l'unique cœur du Play+, à 600 MHz). Depuis le 27/11 : un rendu de 128 trames
   par appel audio (avant, 256 un appel sur deux : craquements à PIC 140 %) et une horloge à 24 MHz comme celle du
   FM-1 (le garde-fou de charge et l'admission des voix de LOOM comptent en tics de 24 MHz). Voir `plat_playplus.c`.
-- MIDI, Bluetooth, USB, banque de samples utilisateur.
+- MIDI, Bluetooth, USB.
+
+## Banque de samples (30/11)
+
+`/Guests/LOOM-8/samples.bin` : la banque de samples de LOOM-8 (216 Ko, en-tête « LSMP »), faite par la page de
+câblage (partie « Bibliothèque », même code que la page Samples de LOOM-8, image identique octet pour octet) ou par
+`tools/loom_samples.py build`. Sans ce fichier : la banque d'usine intégrée à l'image (les 12 sons des kits et
+instruments). Lue au lancement dans trois fenêtres en RAM que LOOM lit par `plat_data` comme la flash du FM-1.
+Test : `vdev_own_loom_bank`.
 - Les bandes de 40 px de chaque côté de l'image : libres (étiquettes des potards, à venir).
