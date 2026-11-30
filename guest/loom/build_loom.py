@@ -46,6 +46,8 @@ def fetch():
     gen = os.path.join(LOOM, 'app', 'build', 'gen')
     if not os.path.exists(os.path.join(gen, 'res.bin')):
         run([sys.executable, 'base/tools/build.py', 'app', '--host'], cwd=LOOM)
+    if not os.path.exists(os.path.join(gen, 'factory_bank.bin')):   # (la banque d'usine, bank_blob.S)
+        run([sys.executable, 'tools/loom_samples.py', 'build', os.path.join(gen, 'factory_bank.bin'), 'factory'], cwd=LOOM)
     return gen
 
 
@@ -78,6 +80,8 @@ def build(out):
     cc(os.path.join(ROOT, 'guest', 'sdk', 'mini_libc.c'), os.path.join(bdir, 'mini_libc.o'), '-O2')
     cc(os.path.join(HERE, 'res_blob.S'), os.path.join(bdir, 'res_blob.o'), '-O2',
        [f'-DLOOM_RES_BIN="{os.path.join(gen, "res.bin")}"'])
+    cc(os.path.join(HERE, 'bank_blob.S'), os.path.join(bdir, 'bank_blob.o'), '-O2',
+       [f'-DLOOM_BANK_BIN="{os.path.join(gen, "factory_bank.bin")}"'])
     elf = os.path.join(bdir, 'loom.elf')
     run(['ld.lld', '-T', os.path.join(HERE, 'loom.ld'), '--gc-sections', '-e', 'pgi_header', '--error-limit=0',
          *[a for e in ENTRY for a in ('-u', e)], '-Map', os.path.join(bdir, 'loom.map'), '-o', elf] + objs)

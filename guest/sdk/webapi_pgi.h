@@ -527,6 +527,9 @@ static void fp_tick(void)
     wa_fill(WA_AHEAD / 256u + 1u);
 #endif
     wa_load(now);
+#ifdef WA_TICK
+    WA_TICK(now);                               /* (travail propre à l'invité dans la boucle : Elixir, son import) */
+#endif
     /* L'image : 60 fois par seconde au plus (comme les firmwares Felucca). Jusqu'au 27/11 c'était à chaque passage
      * (chaque milliseconde) : l'hôte recalcule l'empreinte des 240 rangées (115 Ko lus en SDRAM) à chaque appel,
      * de quoi étouffer la boucle qui rend le son (CoralFlower grésillait sur la machine). */

@@ -50,6 +50,14 @@ def gen_hortator(repo):
     return [gen]
 
 
+def gen_elixir(repo):
+    """les en-têtes de tools/gen.sh d'Elixir (tables en virgule fixe, polices, palettes, kits d'usine), dans build/gen"""
+    gen = os.path.join(repo, 'build', 'gen')
+    if not os.path.exists(os.path.join(gen, 'factory_kits.h')):
+        run(['sh', 'tools/gen.sh'], cwd=repo)
+    return [gen]
+
+
 def gen_sloop_like(repo):
     """les en-têtes de tools/build.py generate() (police, icônes, tables, samples, kits, patchs FM6, logo)"""
     gen = os.path.join(repo, 'build', 'gen')
@@ -79,6 +87,9 @@ FW = {
     'hortator': dict(name='HORTATOR', repo='hortator', url='https://github.com/DeadActive/hortator', commit='44c9ad4',
                      gen=gen_hortator, inc=['firmware/src', 'tests'], harness=True, big=True,
                      defs=['-DFELUCCA_VERSION="DRUM-PLAY+"']),
+    'elixir': dict(name='ELIXIR', repo='elixir', url='https://github.com/dmajka/elixir', commit='243d14a',
+                   gen=gen_elixir, inc=['firmware/src', 'firmware/hal', 'web/emu', 'tests'], harness=True, big=True,
+                   defs=['-DELIXIR_VERSION="PLAY+"']),
     'jangada': dict(name='JANGADA', repo='jangada', url='https://github.com/zednaked/jangada', commit='b546675',
                     gen=gen_skiff, inc=['firmware/src', 'firmware/hal']),
     'karma': dict(name='KARMA', repo='karma-fm1', url='https://github.com/eatyourgreensstudio-dotcom/karma-fm1',

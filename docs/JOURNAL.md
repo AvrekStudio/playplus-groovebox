@@ -1433,3 +1433,25 @@ Retours du propriétaire après essai des 9 firmwares :
   son. Maintenant, dans HAL_Delay, la carte calcule à la place de TIM2 (sauf si soundengine_process tient son verrou :
   TIM2 en marche sans son interruption). Nouvelle bande RES : réserve de son la plus basse de la dernière seconde (ms).
   `vdev_own_lxr02` 14/14, zéro trame perdue du démarrage à la fin (sauvegarde comprise).
+- **30/11, après-midi : Elixir en invité, et une « Bibliothèque » dans la page de câblage.** Demande du propriétaire.
+  1. **Elixir** (dmajka/elixir `243d14a`) comme Skiff : son émulateur web (`web/emu/elixir_web.c`) compilé contre le
+     Play+ (`guest/felucca_build.py elixir`, `guest/elixir/plat_elixir.c`, en-têtes de son `tools/gen.sh`), 1,1 Mo,
+     flash de 1 Mo gardée en morceaux. Matrice par défaut = la disposition de Skiff (`docs/correspondance/elixir.json`) en
+     attendant celle du propriétaire. `vdev_own_elixir` : écoute de D1 (SHIFT = OCT− + blanche 1), pas + PLAY : du son.
+  2. **Page de câblage** : Elixir ajouté (rôles d'après son manuel : OCT− = SHIFT, OCT+ = COPY ; noires 1-7 pistes,
+     8-11 mesures ; combinaisons SHIFT + …), et la **capture de son écran** prise sur l'invité au Play+ virtuel.
+  3. **Bibliothèque Elixir** : sur le FM-1, sa page Library parle au firmware en SysEx par l'USB (`library.c`). Ici
+     l'invité lit `/Guests/ELIXIR/import.ktlb` (son format de sauvegarde de bibliothèque, place 255 = « première libre,
+     pas de doublon de nom » : notre ajout) et `import.ktbk` (projets), 2 s après le lancement, et les passe message par
+     message au même code (`web_lib_in`, comme son émulateur) ; puis « DONE » et `import.log`. Nouveau crochet
+     `WA_TICK(now)` dans `webapi_pgi.h`. Test : les 32 kits Hrtl (DLC, UNTZ) entrent, la flash est réécrite.
+  4. **Banque de samples LOOM-8** : depuis LOOM 0.8 ses sons d'usine (kits, instruments) sont DANS la banque de
+     samples (trois fenêtres de flash, 216 Ko), et notre `plat_data` rendait 0 : les kits jouaient sans eux. Maintenant
+     `bank_boot()` : `/Guests/LOOM-8/samples.bin`, sinon la banque d'usine intégrée (`loom_samples.py build … factory`,
+     `bank_blob.S`). `vdev_own_loom_bank` : 12 entrées sans fichier, 16 (4 breaks) avec.
+  5. **La partie « Bibliothèque » de la page** (Elixir et LOOM-8 choisis) : un .zip à décompresser à la racine de la carte
+     (le téléchargement des pages n'accepte pas .ktlb / .bin). Elixir : packs Hrtl intégrés, .SND, dossiers de projets
+     LXR-02, .ktlb / .ktbk / .ktp. LOOM-8 : sons d'usine, 4 breaks, WAV / AIFF / MP3 / FLAC, fréquence auto ou fixe ;
+     le code de banque est `loom_samples.js` de LOOM-8 (MPL-2.0) : vérifié sous Node, image identique octet pour octet à
+     `loom_samples.py` (breaks + usine, usine seule, un WAV à moi). Source de la page hors git : `/home/claude/mapper/`
+     (`index.html`, `src/library.js`, `src/loom_samples_core.js`).

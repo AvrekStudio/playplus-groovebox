@@ -7,3 +7,5 @@ vdev_own_banc
 vdev_own_maj
 vdev_own_touch
 vdev_own_lxr02
+vdev_own_elixir
+vdev_own_loom_bank
