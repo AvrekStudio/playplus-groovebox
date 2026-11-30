@@ -65,6 +65,18 @@ def main():
         s = open_device(sys.argv[1])
         vp = s.vp
         hle.enable_audio(vp)
+        periph = {}
+        if os.environ.get('LXR_PERIPH'):                 # diagnostic : accès du code de l'invité aux périphériques
+            from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+
+            def acc(mu, kind, addr, size, value, _):
+                pc = mu.reg_read(__import__('unicorn').arm_const.UC_ARM_REG_PC)
+                if 0x81800000 <= pc < 0x82000000:
+                    k = (pc, addr & ~3, 'W' if kind == UC_MEM_WRITE else 'R')
+                    periph[k] = periph.get(k, 0) + 1
+            from unicorn import UC_MEM_WRITE
+            for lo, hi in ((0x40000000, 0x5FFFFFFF), (0xE0000000, 0xE00FFFFF)):
+                vp.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, acc, begin=lo, end=hi)
         st, m = 0, 0
         for _ in range(60):
             st = vp.r32(CFW_RAM)
@@ -83,6 +95,10 @@ def main():
         base = r('pgi')
         check('%s chargé (grande zone SDRAM), init finie' % NAME, base == 0x81800000 and r('ready') == 1,
               '%#x msg=%s' % (base, cstr(vp, r('msg')) if r('msg') else '-'))
+        for _ in range(100):                              # (30/11) la carte se lit par bouts depuis tick
+            if g('load_phase') == 3:
+                break
+            s.run_ms(200)
         check('carte SD de la LXR lue (card.img, 6 Mo)', g('card_blocks') == 12288, str(g('card_blocks')))
 
         def diag():
@@ -102,6 +118,17 @@ def main():
             if len(seen) > 3 and vp.r32(S['rounds']) > 200:
                 break
         print('LCD vus :', sorted(seen))
+        if periph:
+            import collections
+            elf = os.path.join(ROOT, 'guest', 'lxr02', 'build', 'lxr02.elf')
+            pcs = sorted({k[0] for k in periph})
+            a2l = subprocess.run(['arm-none-eabi-addr2line', '-f', '-s', '-e', elf] + ['%x' % p for p in pcs], capture_output=True, text=True).stdout.split('\n')
+            fn = {p: a2l[2 * i] + ' ' + a2l[2 * i + 1] for i, p in enumerate(pcs)}
+            by = collections.defaultdict(int)
+            for (pc, a, k), n in periph.items():
+                by[(fn[pc], a, k)] += n
+            for (f, a, k), n in sorted(by.items(), key=lambda x: x[0][1]):
+                print('PERIPH %s %08x %-40s x%d' % (k, a, f, n))
         diag()
         check('le firmware tourne (coroutine active, rend la main)', g('co_state') == 1 and g('n_yield') > 10,
               'état %d, %d rendues' % (g('co_state'), g('n_yield')))
@@ -185,6 +212,10 @@ def main():
         s.tap(6, after_ms=100)
         for _ in range(100):
             if r('pgi') and r('ready'):
+                break
+            s.run_ms(200)
+        for _ in range(150):                              # la carte et ses morceaux se lisent par bouts depuis tick
+            if g('load_phase') == 3:
                 break
             s.run_ms(200)
         n = g('seg_loaded')

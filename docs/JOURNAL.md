@@ -1482,3 +1482,21 @@ sélection en gardant les autres réglages des pads ; clic droit = pipette. LXR 
 « Éteint = couleur de l'allumé ». FM-1 : nouvelle luminosité par pad, intégrée à la couleur exportée (`color`, que
 lisent déjà les invités, donc rien à reconstruire) ; la couleur pleine et le niveau sont gardés dans `base` / `level`
 pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » sur la sélection. Vérifié sous jsdom.
+
+### 30/11/2026 (16 h) — LXR-02 sur la machine : écran noir au lancement, trouvé
+
+- Retour machine : écran du Play+ entièrement noir (bandes comprises) dès le lancement de la LXR ; son et pads
+  marchent, quelques craquements. Elixir (même zone de 8 Mo) s'affiche. Le virtuel est normal.
+- Écarté au virtuel : accès directs aux périphériques (crochet Unicorn sur 0x4000_0000-0x5FFF_FFFF et
+  0xE000_0000-0xE00F_FFFF pendant tout le test : seul CYCCNT, `LXR_PERIPH=1` dans `vdev_own_lxr02`), coupures
+  d'interruptions (un seul cpsid, rendu), zone mémoire (variante de carte 2 Mo aussi noire ; l'état d'Avrek OS est en
+  0x20048A10).
+- Diagnostic sur la machine (`diag.txt` de l'invité) : la boucle d'Avrek OS tourne (~500 passages/s), la LXR rend la
+  main en < 4 ms, Avrek OS envoie 6 images/s : l'écran lui-même avait décroché.
+- Cause : `init` lisait card.img (2 à 6 Mo) et jusqu'à 192 morceaux d'un coup, la boucle bloquée plusieurs secondes.
+  Correction : `card_load_step` depuis tick (64 Ko par passage, empreinte au fil de l'eau, puis seg.id, puis un
+  morceau par passage), firmware démarré ensuite, image « CHARGEMENT nn % ». Confirmé sur la machine : l'écran marche.
+- Craquements : le diagnostic lui-même (écriture de diag.txt + own.bin : jusqu'à 72 ms de boucle bloquée, réserve de
+  23 ms ; le tempo de la LXR suit le son calculé). Diagnostic maintenant seulement avec `diag.on`.
+- Leçon pour tous les invités : ne jamais bloquer la boucle d'Avrek OS plus que quelques dizaines de ms (init compris).
+- `vdev_own_lxr02` 18/18 (attente de la fin du chargement).
