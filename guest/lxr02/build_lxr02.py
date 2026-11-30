@@ -36,7 +36,8 @@ KITS_REPO, KITS_URL, KITS_COMMIT = os.path.join(SRC, 'elixir'), 'https://github.
 B = os.path.join(HERE, 'build')
 GEN = os.path.join(B, 'gen')
 SDRAM8_BASE, SDRAM8_LIMIT, MAGIC = 0x81800000, 0x7FE000, 0x31494750
-CARD_MB = 6
+CARD_MB = int(os.environ.get('LXR_CARD_MB', '6'))   # (diagnostic 30/11 : LXR_CARD_MB=2 LXR_NAME=LXR2MB)
+LXR_NAME = os.environ.get('LXR_NAME', 'LXR-02')
 CC = 'arm-none-eabi-gcc'
 ARCH = ['-mcpu=cortex-m7', '-mthumb', '-mfpu=fpv5-d16', '-mfloat-abi=hard', '-mfp16-format=ieee']
 
@@ -254,7 +255,8 @@ def build(out=None):
         o = os.path.join(B, 'obj', rel.replace('/', '_')[:-2] + '.o')
         jobs.append(([CC] + flags + ARCH + board + inc + ['-c', f, '-o', o], o, rel))
     common = ['-DSTM32F765xx', '-DUSE_HAL_DRIVER', '-O3', '-std=gnu11', '-ffast-math', '-freciprocal-math', '-Wall',
-              '-Wno-unused-function', '-DPGI_GUEST_BASE=PGI_SDRAM8_BASE']
+              '-Wno-unused-function', '-DPGI_GUEST_BASE=PGI_SDRAM8_BASE',
+              '-DLXR_CARD_MB=%du' % CARD_MB, '-DLXR_NAME="%s"' % LXR_NAME]
     for s in ['board.c', 'hal.c', 'syscalls.c', os.path.join(GEN, 'lxr_remap.c'), os.path.join(GEN, 'lxr_core.c')]:
         p = s if os.path.isabs(s) else os.path.join(HERE, s)
         o = os.path.join(B, 'obj', 'plat_' + os.path.basename(p)[:-2] + '.o')

@@ -48,6 +48,12 @@ liens Shift) et applique `pad_colors` : `[{pad, on:"#rrggbb", on_level:0..100, o
 câblage de `docs/correspondance/lxr02.json` compilé dans l'invité. `build_lxr02.py` compile aussi les `pad_colors`
 de ce fichier s'il en a (`map_col`).
 
+Au lancement, la carte se lit par bouts de 64 Ko (un par passage de la boucle d'Avrek OS, écran « CHARGEMENT nn % »),
+puis le firmware démarre : tout lire d'un coup bloquait la machine plusieurs secondes et l'écran du Play+ ne revenait
+pas (30/11). Diagnostic : un fichier `diag.on` dans le dossier de l'invité fait écrire `diag.txt` toutes les 2 s (boucle,
+tranches, dessins, son) ; à n'activer que pour chercher, l'écriture fait craquer le son. Variante de carte de 2 Mo :
+`LXR_CARD_MB=2 LXR_NAME=LXR2MB build_lxr02.py sortie.pgi` (dossier `/Guests/LXR2MB/`).
+
 L'écran montre le LCD de la LXR et l'état de VOICE / PERF / LOAD / SAVE et SHIFT / PLAY / REC / COPY. Bandes :
 CARTE (carte lue), SAUV (morceaux de la carte écrits), MAP (`int` = câblage compilé, `SD` = map.json lu, `err` = map.json
 illisible, câblage compilé gardé), VOL, SOUS (trames de son manquées : doit rester à 0), RES (réserve de son la plus

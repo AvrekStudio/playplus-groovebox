@@ -63,6 +63,7 @@ static volatile int co_state;                        /* 0 pas commencé, 1 en co
 static volatile int in_irq;                          /* une interruption simulée tourne (dans la coroutine) */
 static uint32_t slice_t0;
 static uint32_t n_yield;
+static int d_on;                                     /* diagnostic diag.txt actif (/Guests/<nom>/diag.on) */
 static volatile uint32_t y_slice, y_idle;           /* rendues : tranche écoulée, attente (diagnostic) */
 
 /* Échange de pile coopératif : sauve r4-r11, lr et s16-s31 (à conserver selon l'AAPCS) sur la pile courante, garde sp
@@ -364,7 +365,10 @@ uint32_t lxr_board_rng(void)
  *    pour que le son ne coupe pas pendant l'écriture ;
  *  - seg.id : l'empreinte du card.img sur lequel les morceaux s'appliquent. Au lancement : card.img, puis les morceaux
  *    par-dessus, seulement si seg.id correspond (un card.img remplacé ignore les anciens morceaux). */
-#define CARD_BYTES (6u * 1024u * 1024u)
+#ifndef LXR_CARD_MB
+#define LXR_CARD_MB 6u                               /* (diagnostic du 30/11 : variante de 2 Mo, voir build_lxr02.py) */
+#endif
+#define CARD_BYTES (LXR_CARD_MB * 1024u * 1024u)
 #define CARD_FILE "card.img"
 #define SEG_BYTES 32768u
 #define NSEG (CARD_BYTES / SEG_BYTES)
@@ -423,24 +427,73 @@ static int read_all(const char *name, uint8_t *dst, uint32_t max)
     host->fclose(h);
     return (int)total;
 }
-static void card_load(void)
+/* Chargement de la carte PAR PETITS BOUTS, depuis tick() (30/11) : sur la machine, tout lire d'un coup dans init()
+ * (2 à 6 Mo + jusqu'à 192 morceaux) bloquait la boucle d'Avrek OS plusieurs secondes, et l'écran du Play+ ne revenait
+ * plus (noir, bandes comprises, alors que les images partaient ; son et pads normaux). Le virtuel ne le montre pas.
+ * Maintenant : 64 Ko de card.img par tick (empreinte FNV calculée au fil de l'eau), puis seg.id, puis un morceau
+ * segNNN.bin par tick ; le firmware ne démarre (co_start) qu'une fois tout en RAM : il voit la même carte qu'avant. */
+#define LOAD_CHUNK 65536u
+static int load_phase, load_h = -1;                 /* 0 card.img, 1 seg.id, 2 morceaux, 3 fini */
+static uint32_t load_n, load_seg, load_hash = 2166136261u;
+static int card_load_step(void)
 {
-    uint32_t id = 0, i;
     char nm[12];
-    const int n = read_all(CARD_FILE, card, CARD_BYTES);
-    if (n <= 0)
-        return;
-    card_blocks = (uint32_t)n / 512u;
-    card_state = 1;
-    card_id = fnv(card, (uint32_t)n, 2166136261u) | 1u;   /* jamais 0 */
-    if (host->file_read("seg.id", &id, 4) == 4 && id == card_id) {
-        id_written = 1;
-        for (i = 0; i < NSEG && (i + 1u) * SEG_BYTES <= (uint32_t)n; i++) {
-            seg_name(nm, i);
-            if (read_all(nm, card + i * SEG_BYTES, SEG_BYTES) == (int)SEG_BYTES)
-                seg_loaded++;
+    if (load_phase == 0) {
+        int r;
+        if (load_h < 0) {
+            load_h = host->fopen(CARD_FILE);
+            if (load_h < 0) {
+                load_phase = 3;                      /* pas de carte : la LXR démarre sans */
+                return 1;
+            }
         }
+        r = load_n < CARD_BYTES ? host->fread(load_h, card + load_n, CARD_BYTES - load_n < LOAD_CHUNK ? CARD_BYTES - load_n : LOAD_CHUNK) : 0;
+        if (r > 0) {
+            load_hash = fnv(card + load_n, (uint32_t)r, load_hash);
+            load_n += (uint32_t)r;
+            return 0;
+        }
+        host->fclose(load_h);
+        load_h = -1;
+        if (!load_n) {
+            load_phase = 3;
+            return 1;
+        }
+        card_blocks = load_n / 512u;
+        card_state = 1;
+        card_id = load_hash | 1u;                    /* jamais 0 */
+        load_phase = 1;
+        return 0;
     }
+    if (load_phase == 1) {
+        uint32_t id = 0;
+        load_phase = 3;
+        if (host->file_read("seg.id", &id, 4) == 4 && id == card_id) {
+            id_written = 1;
+            load_phase = 2;
+        }
+        return load_phase == 3;
+    }
+    if (load_phase == 2) {
+        if (load_seg < NSEG && (load_seg + 1u) * SEG_BYTES <= load_n) {
+            seg_name(nm, load_seg);
+            if (host->file_read(nm, card + load_seg * SEG_BYTES, SEG_BYTES) == (int)SEG_BYTES)
+                seg_loaded++;
+            load_seg++;
+            return 0;
+        }
+        load_phase = 3;
+    }
+    return 1;
+}
+/* avancement 0..100 du chargement (image d'attente) */
+static uint32_t card_load_pct(void)
+{
+    if (load_phase == 0)
+        return load_n * 90u / CARD_BYTES;
+    if (load_phase == 2)
+        return 90u + load_seg * 10u / NSEG;
+    return load_phase == 3 ? 100u : 90u;
 }
 /* depuis tick() (firmware suspendu) : au plus un morceau par appel */
 static void card_flush(void)
@@ -1052,9 +1105,11 @@ static void init(const struct pgi_host *h)
     cyc_last = CYCCNT;
     /* broches au repos. Détection des prises : seules celles du DAC2 sont branchées (le mixeur y envoie tout). Carte SD
      * PD1 : 0 = présente. Clic de l'encodeur PE15 tiré au plus. SW_43 (BAR ◀) PB7 : 0 = relâché. */
-    card_load();
-    GPIOB_REAL->IDR = GPIO_PIN_4 | GPIO_PIN_6;
-    GPIOD_REAL->IDR = card_blocks ? 0u : GPIO_PIN_1;
+    GPIOB_REAL->IDR = GPIO_PIN_4 | GPIO_PIN_6;       /* (la carte se lit ensuite dans tick : voir card_load_step) */
+    {
+        char c;
+        d_on = host->file_read("diag.on", &c, 1) >= 0;   /* diagnostic diag.txt (voir diag_out) */
+    }
     GPIOE_REAL->IDR = GPIO_PIN_15;
     enc_pins();
     for (i = 0; i < 4; i++) {
@@ -1073,7 +1128,6 @@ static void init(const struct pgi_host *h)
         pad_last[i] = 0xFFFFFFFFu;
         host->led((unsigned)i, 0, 0, 0);
     }
-    co_start();
 }
 static void knob(int k, int32_t d)
 {
@@ -1127,13 +1181,88 @@ static void event(unsigned int kind, unsigned int a, unsigned int b)
             btn_up(x);
     }
 }
+/* ===================================================================================== diagnostic (diag.txt)
+ * 30/11 : écran du Play+ entièrement noir sur la machine (bandes comprises), son et pads présents ; le virtuel est
+ * normal. Toutes les 2 s, /Guests/LXR-02/diag.txt dit si la boucle d'Avrek OS tourne et ce qui la retient :
+ * ticks (appels de tick par l'hôte), tranche max du firmware et temps max passé hors de tick (le reste de la boucle
+ * de l'hôte, dont son dessin), en µs, sur les 2 dernières secondes ; dessins demandés ; son. Seulement si
+ * /Guests/<nom>/diag.on existe (lu au lancement) : l'écriture sur la carte bloque la boucle des dizaines de ms, plus
+ * que la réserve de son (23 ms) : craquements et tempo instable (constaté le 30/11 avec le diagnostic toujours actif).
+ * Cause trouvée grâce à lui : voir card_load_step. (d_on : déclaré en haut, lu par init) */
+static uint32_t d_ticks, d_draws, d_slice_max, d_tick_max, d_gap_max, d_end_cyc, d_ms, d_writes, d_under0;
+static char d_buf[512];
+static int d_put(int n, const char *k, uint32_t v)
+{
+    char t[12];
+    int i = 0;
+    while (*k && n < (int)sizeof d_buf - 16)
+        d_buf[n++] = *k++;
+    do
+        t[i++] = (char)('0' + v % 10u), v /= 10u;
+    while (v);
+    while (i)
+        d_buf[n++] = t[--i];
+    d_buf[n++] = '\n';
+    return n;
+}
+static void diag_out(uint32_t t)
+{
+    int n = 0;
+    n = d_put(n, "ms=", t);
+    n = d_put(n, "ecrits=", ++d_writes);
+    n = d_put(n, "ticks_2s=", d_ticks);
+    n = d_put(n, "tranche_max_us=", d_slice_max / (PP_HZ / 1000000u));
+    n = d_put(n, "tick_max_us=", d_tick_max / (PP_HZ / 1000000u));
+    n = d_put(n, "hors_tick_max_us=", d_gap_max / (PP_HZ / 1000000u));
+    n = d_put(n, "dessins_2s=", d_draws);
+    n = d_put(n, "co_state=", (uint32_t)co_state);
+    n = d_put(n, "rendues_tranche=", y_slice);
+    n = d_put(n, "rendues_attente=", y_idle);
+    n = d_put(n, "tours_dma=", rounds);
+    n = d_put(n, "trous_2s=", under - d_under0);
+    n = d_put(n, "trous_total=", under);
+    n = d_put(n, "reserve=", ring_fill());
+    n = d_put(n, "lcd_ecritures=", lcd_gen);
+    host->file_write("diag.txt", d_buf, (unsigned int)n);
+    d_ticks = d_draws = d_slice_max = d_tick_max = d_gap_max = 0;
+    d_under0 = under;
+}
 static void tick(void)
 {
     static uint32_t led_ms, scr_ms, sig_last, band_ms;
-    uint32_t t;
+    uint32_t t, c0 = CYCCNT, c1;
+    if (d_end_cyc && c0 - d_end_cyc > d_gap_max)
+        d_gap_max = c0 - d_end_cyc;
+    d_ticks++;
+    if (load_phase != 3 || !fw_sp) {                 /* carte pas encore en RAM : un bout par tick, image d'attente */
+        static uint32_t pct_last = 0xFFFFFFFFu;
+        uint32_t p;
+        if (load_phase != 3)
+            card_load_step();
+        if (load_phase == 3 && !fw_sp) {
+            GPIOD_REAL->IDR = card_blocks ? 0u : GPIO_PIN_1;   /* détection de la carte (PD1 : 0 = présente) */
+            co_start();
+        }
+        p = card_load_pct();
+        if (p != pct_last) {
+            char t[8];
+            pct_last = p;
+            fill(0, 0, 240, 240, C_BG);
+            text(30, 90, "CHARGEMENT", 2, RGB(225, 238, 255));
+            num(t, p);
+            text(84, 130, t, 3, RGB(255, 170, 40));
+            text(84 + (int)strlen(t) * 18, 130, "%", 3, RGB(255, 170, 40));
+            host->screen(fb, 0, 240, 0);
+        }
+        d_end_cyc = CYCCNT;
+        return;
+    }
     if (co_state != 2) {
         slice_t0 = CYCCNT;
         co_switch(&host_sp, fw_sp);                  /* le firmware tourne jusqu'à sa prochaine rendue */
+        c1 = CYCCNT - slice_t0;
+        if (c1 > d_slice_max)
+            d_slice_max = c1;
     }
     t = host->millis();
     if (t - led_ms >= 20u) {
@@ -1144,12 +1273,23 @@ static void tick(void)
         scr_ms = t;
         sig_last = draw_sig();
         draw();
+        d_draws++;
     }
     if (t - band_ms >= 250u) {
         band_ms = t;
         bands_out();
     }
     card_flush();
+    if (d_on && t - d_ms >= 2000u) {
+        d_ms = t;
+        diag_out(t);
+    }
+    d_end_cyc = CYCCNT;
+    if (d_end_cyc - c0 > d_tick_max)
+        d_tick_max = d_end_cyc - c0;
 }
 
-PGI_GUEST_BANDS("LXR-02", init, audio, event, tick, bands);
+#ifndef LXR_NAME
+#define LXR_NAME "LXR-02"
+#endif
+PGI_GUEST_BANDS(LXR_NAME, init, audio, event, tick, bands);
