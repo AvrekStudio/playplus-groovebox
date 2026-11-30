@@ -887,7 +887,8 @@ int og_last(char *out, u32 max)
 }
 
 /* (0.9.0) les réglages Avrek OS : /avrek.txt (racine de la carte : /Guests peut manquer), un caractère par réglage ; « 1 » en 1re position = toucher
- * des potards coupé sous le Play+ d'origine. Fichier absent : réglages par défaut (toucher actif). */
+ * des potards coupé sous le Play+ d'origine ; (0.10.0) « 1 » en 2e position = CHIP à la place de DIRT (chip.c).
+ * Fichier absent : réglages par défaut (toucher actif, DIRT d'origine). Retour : bit 0 = 1er réglage, bit 1 = 2e. */
 #define CFG_TXT "/avrek.txt"
 int og_cfg(void)
 {
@@ -897,9 +898,9 @@ int og_cfg(void)
     zero(f, FILE_OBJ);
     if (!fw_file_open(f, CFG_TXT, FA_READ))
         return 0;
-    n = fw_file_read(f, c, 1);
+    n = fw_file_read(f, c, 2);
     fw_file_close(f);
-    return n == 1 && c[0] == '1';
+    return (n >= 1 && c[0] == '1') | ((n >= 2 && c[1] == '1') << 1);
 }
 
 void og_cfg_set(int v)
@@ -908,7 +909,10 @@ void og_cfg_set(int v)
     zero(f, FILE_OBJ);
     if (!fw_file_open(f, CFG_TXT, FA_WRITE_NEW))
         return;
-    fw_file_write(f, v ? "1" : "0", 1);
+    {
+        char c[2] = {(char)('0' + (v & 1)), (char)('0' + ((v >> 1) & 1))};
+        fw_file_write(f, c, 2);
+    }
     fw_file_close(f);
 }
 

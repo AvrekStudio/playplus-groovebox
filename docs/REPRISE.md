@@ -64,6 +64,7 @@
 | Avrek OS 0.7.9 (sample par défaut par piste ; page mutes retirée) | `feat/sample-piste` | à confirmer sur la machine |
 | Avrek OS 0.8.0 (région ext : chroma et pool après la fin de l'image ; « ext ok » au menu) | `feat/region-ext` | à confirmer sur la machine (« ext ok ») |
 | Avrek OS 0.9.0 (**retour au 1.3 d'origine** + réglage « Toucher potards » ; chroma, pool, ext débranchés) | `feat/retour-1.3` | à confirmer sur la machine |
+| Avrek OS 0.10.0 (**CHIP à la place de DIRT**, réglage du menu ; `/Synths/CHIP.psyn` ; `docs/analyses/chip-psyn.md`) | `feat/chip` | à confirmer sur la machine |
 | Invité **LXR-02** (firmware officiel d'Erica Synths, non modifié, sur notre carte Play+ : `guest/lxr02`) | `feat/lxr02` | à essayer sur la machine |
 
 ## Le fork de LOOM (fusion) — GELÉ depuis le 28/11

@@ -109,6 +109,7 @@ struct own {
     u8 pv_ws[8][40];                    /* le pas modèle (work step) de chaque piste, octets 4..43 */
     u8 ext;                             /* (0.8.0, débranché en 0.9.0) */
     u8 opt_touch_off;                   /* (0.9.0) réglage Avrek OS : toucher des potards coupé (Play+ d'origine) */
+    u8 opt_chip;                        /* (0.10.0) réglage Avrek OS : CHIP à la place de DIRT (chip.c) */
     u32 pv_ms;                          /* dernière mise à jour des LED */
     u8 pv_sset;                         /* (0.7.9) pistes qui ont reçu leur sample par défaut (bit t) */
     u32 pv_sms;
@@ -159,6 +160,8 @@ void piste_tick(struct own *s);
 int piste_owns(u32 i);
 int og_cfg(void);                                                 /* own_guest.c (0.9.0) : /avrek.txt */
 void og_cfg_set(int v);
+int chip_load(void);
+void chip_off(void);                                            /* chip.c (0.10.0) : CHIP.psyn en OCRAM */
 int pool_button(struct own *s, void *l, u32 a, u32 b, u32 c);   /* pool.c (0.7.8) */
 void pool_tick(struct own *s);
 void *pool_obj(void);

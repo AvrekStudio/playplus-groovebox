@@ -65,3 +65,25 @@ plus gros gains possibles.
 - [ ] Vérifier l'hypothèse Voice Sleep dans le profil du coût fixe.
 - [ ] Comparer le code hôte `tracker-ce/synth/` avec le binaire du Play+ pour repérer l'hôte de synthé
       et le point de branchement des modèles.
+
+## Réalisation : Avrek OS 0.10.0 (30/11/2026)
+
+CHIP remplace le modèle **DIRT** sous le Play+ d'origine, au choix dans le menu d'allumage (dernière entrée
+« DIRT : d'origine / CHIP », gardée dans `/avrek.txt`, 2e caractère). Code : `cfw/src/chip.c` ; test :
+`vdev_own_chip` (11/11 au virtuel).
+
+- **Fichier** : `/Synths/CHIP.psyn` sur la carte (construit depuis `synth-plugin-sdk`, `make`, sans
+  `-ffreestanding` avec gcc 13). Absent ou invalide : DIRT reste DIRT.
+- **Chargement** : au passage au Play+ d'origine, en **OCRAM 0x20200000** (512 Ko, vide sous le Play+ d'origine ;
+  la mémoire des samples n'est pas touchée). Même ordre que le chargeur de Polyend (`PsynLoader.cpp`) :
+  relocations ABS32 (+ base), cache, entrée, constructeurs, puis `create_metadata` pour lire les plages des
+  réglages. Image + voix ≈ 60 Ko. État de `chip.c` : les 4 derniers Ko de l'OCRAM (0x2027F000).
+- **Branchement** : 4 cases de la vtable des voix DIRT (0x6008c830) : 2 événements (DIRT les reçoit toujours :
+  il tient la liste des notes du Play+), 3 réglages (traduits vers CHIP), 4 rendu (CHIP seul), 6 voix active.
+  Une voix CHIP par voix DIRT, créée à la première note.
+- **Réglages** : l'écran garde les noms de DIRT ; table `dirt2chip` (ex. Shape → Model, Warp → Shape, Cutoff →
+  Cutoff, Amp ADSR → Amp ADSR, Glide Time → Glide, Volume → Volume). Les valeurs 0..1 de DIRT sont ramenées aux
+  plages de CHIP. **Limite v1** : CHIP part de ses valeurs par défaut ; seuls les réglages tournés ensuite
+  s'appliquent (un patch DIRT enregistré n'est pas relu à l'ouverture).
+- **Désactivé** (réglage « d'origine ») : l'état est effacé au passage au Play+ d'origine, les 4 cases appellent
+  DIRT tel quel.

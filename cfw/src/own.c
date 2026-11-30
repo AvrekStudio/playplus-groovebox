@@ -215,7 +215,7 @@ static void zero(void *p, u32 n);
  * fait le chargement (accès carte) hors de la table de listener. */
 static u32 menu_count(const struct own_menu *m)
 {
-    return m->page == 0 ? m->n + 4 : m->page == 1 ? m->nf + 1 : 2;   /* (0.9.0) + « Toucher potards » */
+    return m->page == 0 ? m->n + 5 : m->page == 1 ? m->nf + 1 : 2;   /* (0.9.0) + « Toucher potards », (0.10.0) + « DIRT » */
 }
 
 static void menu_choose(struct own *s, u32 i)
@@ -271,7 +271,11 @@ static void menu_open(struct own *s)
     zero(m, sizeof(struct own_menu));
     og_scan(m);
     menu_cursor(s, m);
-    s->opt_touch_off = (u8)og_cfg();    /* (0.9.0) les réglages Avrek OS de la carte */
+    {
+        int cf = og_cfg();              /* (0.9.0) les réglages Avrek OS de la carte */
+        s->opt_touch_off = (u8)(cf & 1);
+        s->opt_chip = (u8)((cf >> 1) & 1);
+    }
     s->menu = (u32)m;
     s->dirty = 1;
     s->led_dirty = 1;
@@ -299,8 +303,10 @@ static void menu_leds(struct own *s)
                 r = 160, g = 50, b = 0;         /* Play+ d'origine : orange */
             else if (i == m->n + 2)
                 r = 160, g = 0, b = 80;         /* mise à jour : magenta */
-            else
+            else if (i == m->n + 3)
                 s->opt_touch_off ? (r = 30, g = 30, b = 30) : (r = 0, g = 120, b = 40);   /* toucher : vert actif, gris coupé */
+            else
+                s->opt_chip ? (r = 120, g = 0, b = 160) : (r = 30, g = 30, b = 30);       /* DIRT : violet CHIP, gris d'origine */
             if (i == m->cur)
                 r = g = b = 255;                /* curseur : blanc */
         }
@@ -638,7 +644,8 @@ static void draw_menu(struct own *s)
         } else
             nm = i == m->n ? "Boucle de test" : i == m->n + 1 ? (s->trashed ? "Play+ d'origine (redemarre)" : "Play+ d'origine")
                : i == m->n + 2 ? "Mise a jour du firmware"
-               : s->opt_touch_off ? "Toucher potards : coupe" : "Toucher potards : actif";
+               : i == m->n + 3 ? (s->opt_touch_off ? "Toucher potards : coupe" : "Toucher potards : actif")
+               : s->opt_chip ? "DIRT : CHIP (/Synths/CHIP.psyn)" : "DIRT : d'origine";
         text(12, 34 + (int)(i - top) * 18, FONT_SMALL, color, nm);
     }
     if (top)
@@ -747,6 +754,10 @@ static void give_back(struct own *s)
     /* (0.9.0) retour au 1.3 d'origine (30/11 : chroma, la pool et la région ext débranchés, code gardé : piste.c,
      * pool.c, ext.c). Seul ajout devant les contrôles de Polyend : le toucher des potards, coupable au menu. */
     *(const void *volatile *)fw_input_listener = stock_vt;
+    if (og_cfg() & 2)                   /* (0.10.0) CHIP à la place de DIRT : chargé en OCRAM (chip.c) ; relu sur la carte */
+        chip_load();                    /* (on arrive ici aussi sans être passé par le menu) */
+    else
+        chip_off();                     /* l'OCRAM garde son contenu à un redémarrage à chaud : DIRT d'origine sûr */
     s->redraw = 1;
     stock_loop();
 }
@@ -883,7 +894,10 @@ void cfw_own_main(void *unused)
                     to_stock(s);
                 else if (i == m->n + 3) {   /* (0.9.0) toucher des potards : actif / coupé, gardé sur la carte */
                     s->opt_touch_off ^= 1;
-                    og_cfg_set(s->opt_touch_off);
+                    og_cfg_set(s->opt_touch_off | s->opt_chip << 1);
+                } else if (i == m->n + 4) { /* (0.10.0) CHIP à la place de DIRT (chip.c), gardé sur la carte */
+                    s->opt_chip ^= 1;
+                    og_cfg_set(s->opt_touch_off | s->opt_chip << 1);
                 } else {                /* (0.6.3) mise à jour : les .ppf de /Firmware */
                     og_fw_scan(m);
                     m->page = 1;

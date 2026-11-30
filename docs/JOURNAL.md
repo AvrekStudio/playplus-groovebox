@@ -7,6 +7,10 @@ les plus récentes sont en bas.
 
 ## État actuel (à tenir à jour)
 
+- **30/11, soir : Avrek OS 0.10.0, CHIP (moteur `.psyn` de Polyend, MIT) à la place de DIRT** (`cfw/src/chip.c`).
+  Réglage du menu d'allumage « DIRT : d'origine / CHIP » ; `/Synths/CHIP.psyn` chargé en OCRAM au passage au Play+
+  d'origine ; 4 cases de la vtable des voix DIRT détournées. `vdev_own_chip` 11/11. **Pas encore sur la machine.**
+  Limite v1 : CHIP part de ses valeurs par défaut (seuls les réglages tournés ensuite s'appliquent).
 - **29/11, nuit : Avrek OS 0.7.0, mode « une piste » de View dans le Play+ d'origine** (`cfw/src/piste.c`, demande du
   28/11 23 h 51, pistes sample seulement). View alterne entre la grille de Polyend et : rangées 1-4 = les 64 pas de
   la piste choisie, 5-6 éteintes, 7-8 clavier (blanches C3..D5 en bas, noires au-dessus), colonne 20 = choix de la
@@ -1513,3 +1517,15 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   retrouvent les adresses basses de la version 2 Mo. Confirmé sur la machine : « ça marche super bien ».
 - Règle pour les invités de la zone de 8 Mo : garder pile, tas et tampons dans le bas de la zone, les gros tableaux
   de données (carte...) en haut. `diag.txt` note aussi les maxima depuis le lancement (tranche, tick).
+
+### 30/11/2026 (soir) — CHIP à la place de DIRT (0.10.0)
+
+- Cartographie de DIRT au virtuel : vtable des voix 0x6008c830 (chaîne « DIRT » 0x60142934, code 0x601417f4..
+  0x60143349) ; case 2 événements [type, canal, note, vélocité] (4 note, 5 fin), case 3 réglage (objet, id, pointeur
+  sur la valeur), case 4 rendu (sorties G/D de 128 flottants en pile +4/+8 ; une sinusoïde écrite là sort du Play+),
+  case 6 voix active (octet +0x140). Ordre des réglages : page Edit de DIRT, potard par potard.
+- `chip.c` : Avrek OS fait l'hôte `.psyn` (chargement, relocations, services, métadonnées), en OCRAM 0x20200000.
+  L'entrée du plugin est appelée **avant** les constructeurs (comme `PsynLoader.cpp` : ils allouent par l'hôte).
+- `/avrek.txt` passe à 2 caractères (toucher, DIRT) ; `vdev_own_touch` mis à jour (« 10 »).
+- Piège : l'OCRAM garde son contenu au redémarrage à chaud → l'état de chip.c est effacé quand le réglage est
+  « d'origine ».
