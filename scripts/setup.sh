@@ -22,6 +22,15 @@ if [ ${#missing[@]} -gt 0 ]; then
   fi
 fi
 
+echo "== Outils de l'invité LXR-02 (facultatif : guest/lxr02/build_lxr02.py)"
+lxr=()
+for t in arm-none-eabi-gcc cmake ninja; do command -v "$t" >/dev/null || lxr+=("$t"); done
+if [ ${#lxr[@]} -gt 0 ]; then
+  echo "   manquant : ${lxr[*]} -> sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi cmake ninja-build"
+else
+  echo "   arm-none-eabi-gcc, cmake, ninja ok"
+fi
+
 echo "== Environnement Python (.venv)"
 [ -d .venv ] || python3 -m venv .venv
 .venv/bin/pip install -q -r requirements.txt
