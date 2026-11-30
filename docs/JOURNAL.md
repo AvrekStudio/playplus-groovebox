@@ -1472,3 +1472,13 @@ luminosité, pré-remplis avec les couleurs déjà choisies.
 - **Test** `vdev_own_lxr02` 18/18 : map.json lu (MAP = SD), pas 1 peint éteint bleu 50 % = 0x00007F, posé vert 100 %,
   pas 5 non peint = défaut (0x140300).
 - À voir sur la machine : rendu réel des luminosités faibles (les LED du Play+ ne sont peut-être pas linéaires).
+
+### 30/11/2026 (15 h) — Pages de câblage : sélection de zone des pads
+
+Les deux pages (« Câblage LXR-02 → Play+ » et « Câblage firmware → Play+ » des invités FM-1) ont un outil « Couleurs
+des pads » : glisser un rectangle sélectionne les pads (Maj ajoute, Alt retire, Maj+clic bascule un pad), raccourcis
+Tous / Reliés / Peints / Inverser / Vider, Échap, Ctrl+A, Suppr ; chaque réglage changé s'applique aussitôt à la
+sélection en gardant les autres réglages des pads ; clic droit = pipette. LXR : en plus, sélection par famille et case
+« Éteint = couleur de l'allumé ». FM-1 : nouvelle luminosité par pad, intégrée à la couleur exportée (`color`, que
+lisent déjà les invités, donc rien à reconstruire) ; la couleur pleine et le niveau sont gardés dans `base` / `level`
+pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » sur la sélection. Vérifié sous jsdom.
