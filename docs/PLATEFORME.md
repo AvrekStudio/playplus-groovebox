@@ -43,7 +43,7 @@ Test au virtuel : `vdev_own_banc` (les chiffres du virtuel ne valent rien).
 | SDRAM | `0x80000000` | **32 Mo** | lente hors cache | tas « bump » de Polyend (jamais libéré) ; mémoire des samples 27,1 Mo `0x804d900c..0x81ffee80` | [M] |
 | — zone invités 2 Mo | `0x81E00000` | 2 Mo | | LOOM, SLOOP, ORBIT, KARMA, Jangada, X0X | [M] |
 | — zone invités 8 Mo | `0x81800000` | 8 Mo | | Skiff, Melodee, CoralFlower, Hortator | [V] |
-| Flash (XIP) | `0x60000000` | 8 Mo [H] | lente hors cache | chargeur < `0x60030000` (jamais touché), application `0x60030000..0x60190a64`, notre cave `0x6018CA40` (16 Ko) | [M] |
+| Flash (XIP) | `0x60000000` | 8 Mo [H] | lente hors cache | chargeur < `0x60030000` (jamais touché), application `0x60030000..0x60190a64`, notre cave `0x6018CA40` (16 Ko) ; région ext `0x60190B00` (64 Ko, 0.8.0) | [M] |
 
 - Les invités en SDRAM tournent bien (Auto-test : MPU ok, exécution OCRAM ok, SDRAM ok) [M].
 - Toute la mémoire des samples est à nous tant qu'Avrek OS a la main (l'officiel n'y touche plus) [M, 0.6.1].

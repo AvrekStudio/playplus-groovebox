@@ -416,13 +416,33 @@ static const ev_fn own_listener_vt[5] = {ev_pad, ev_button, ev_knob, ev_touch, e
 
 /* ---- LED ---------------------------------------------------------------------------------------- */
 
+/* (0.8.0) la région ext (chroma, la pool : ext.c, piste.c, pool.c) est là et intacte : signature, longueur, somme
+ * des mots après l'en-tête (écrites par le build). Vérifié une fois (s->ext), avant tout appel dans la région. */
+int ext_ok(struct own *s)
+{
+    if (!s)
+        return 0;
+    if (!s->ext) {
+        const u32 *w = (const u32 *)CFW_EXT_BASE;
+        u32 n = w[1] / 4, sum = 0, i;
+        s->ext = 2;
+        if (w[0] == CFW_EXT_MAGIC && n >= 3 && n <= CFW_EXT_MAX / 4) {
+            for (i = 3; i < n; i++)
+                sum += w[i];
+            if (sum == w[2])
+                s->ext = 1;
+        }
+    }
+    return s->ext == 1;
+}
+
 void cfw_own_led_set(void *mgr, u32 i, const u8 *c, const u8 *c2, u32 mode)
 {
     struct own *s = own();
     if (s && s->active)
         return;                                         /* les pads sont à nous */
-    if (piste_owns(i))
-        return;                                         /* (0.7.0) le mode « une piste » de View les tient */
+    if (ext_ok(s) && piste_owns(i))
+        return;                                         /* (0.7.0) chroma les tient */
     fw_pad_led_set(mgr, i, c, c2, mode);
 }
 
@@ -431,7 +451,7 @@ void cfw_own_led_blink(void *led, u32 i, u32 r, u32 g, u32 b)
     struct own *s = own();
     if (s && s->active)
         return;
-    if (piste_owns(i))
+    if (ext_ok(s) && piste_owns(i))
         return;
     fw_led_encode(led, i, r, g, b);
 }
@@ -603,6 +623,7 @@ static void draw_menu(struct own *s)
     put(DL_VFORMAT_1PX);
     text(8, 4, FONT_LARGE, C_ACC, "AVREK OS");
     text(150, 10, FONT_SMALL, C_DIM, m->page == 1 ? "Mise a jour" : m->page == 2 ? "Confirmer" : CFW_VERSION_STRING);
+    text(150, 22, FONT_SMALL, C_DIM, ext_ok(own()) ? "ext ok" : "ext absente");   /* (0.8.0) la région ext, vue au menu */
     put(DL_BEGIN_RECTS);
     put(DL_RGB(C_LIT));
     rect(4, 37 + (int)(m->cur - top) * 18, 315, 54 + (int)(m->cur - top) * 18);   /* le texte est dessiné ~3 px sous son y */
@@ -704,8 +725,10 @@ static void stock_loop(void)
         void *app;
         struct own *s = own();
         if (s) {
-            piste_tick(s);              /* (0.7.0) le mode « une piste » de View */
-            pool_tick(s);               /* (0.7.8) la pool : dossiers par défaut, Load Wav */
+            if (ext_ok(s)) {            /* (0.8.0) dans la région ext */
+                piste_tick(s);          /* (0.7.0) chroma */
+                pool_tick(s);           /* (0.7.8) la pool : dossiers par défaut, Load Wav */
+            }
         }
         fw_bg_services();
         fw_hw_update(fw_hw);
@@ -732,7 +755,8 @@ static void give_back(struct own *s)
     fw_audio_render_cb = s->orig_render;
     *(const void *volatile *)fw_input_listener = s->orig_vt;
     s->active = 0;
-    piste_install(s);                   /* (0.7.0) View : le mode « une piste » devant les contrôles de Polyend */
+    if (ext_ok(s))
+        piste_install(s);               /* (0.7.0) chroma devant les contrôles de Polyend (région ext, 0.8.0) */
     s->redraw = 1;
     stock_loop();
 }

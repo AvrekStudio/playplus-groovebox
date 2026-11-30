@@ -60,6 +60,8 @@ def main():
             sym['vt'] = int(p[0], 16)
     check('Play+ d’origine, notre table de contrôles devant la sienne',
           r32(st + 4) == 0 and 'vt' in sym and r32(0x20018c34) == sym['vt'], '%s %#x' % (sym, r32(0x20018c34)))
+    check('(0.8.0) région ext : signature CFWX à 0x60190b00, chroma dedans', r32(0x60190b00) == 0x58574643 and
+          0x60190b00 <= sym.get('vt', 0) < 0x601a0b00, '%#x %s' % (r32(0x60190b00), sym))
     def vt(o, k):
         return r32(r32(o) + k)
 

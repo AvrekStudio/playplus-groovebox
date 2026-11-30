@@ -1365,4 +1365,12 @@ Retours du propriétaire après essai des 9 firmwares :
   `docs/analyses/place-code.md`. OCRAM (512 Ko) : entièrement à zéro sous le Play+ d'origine au virtuel, après
   chargement de samples et lecture (`probe_ocram.py`).
   Tests own : vdev_own, view, keys, chroma, pool, samples, maj verts (invités non relancés : rien de changé côté invité).
+- **30/11, matin (0.8.0)** : région ext (accord du propriétaire, `docs/analyses/place-code.md`) : de nouveaux
+  enregistrements HEX après la fin de l'image, `0x60190b00..0x601a0b00` (64 Ko, même place que FreePlay sur le
+  1.3.0). `ext.c` (en-tête « CFWX », longueur et somme écrites par le build), `piste.c` (chroma) et `pool.c` y vont
+  (3,7 Ko) ; la caverne garde le lanceur et les crochets (12,8 Ko sur 16). `own.c` : `ext_ok()` (signature,
+  longueur, somme ; résultat gardé dans `s->ext`) avant tout appel dans la région (installation du listener, tick,
+  LED) ; sinon le Play+ d'origine tourne sans chroma ni pool. Le menu Avrek OS affiche « ext ok » / « ext absente »
+  sous la version : **à vérifier sur la machine**. La vérification croisée ld.lld est sautée avec une région ext (le
+  vérificateur principal reste). Tous les tests own verts.
 
