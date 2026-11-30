@@ -9,8 +9,13 @@ LED, potards, faders, encodeur, son, carte SD.
 
 ```
 /Guests/LXR-02.pgi
-/Guests/LXR-02/card.img      la carte SD de la LXR (2 Mo, 64 kits d'usine dans le projet 0)
+/Guests/LXR-02/card.img      la carte SD de la LXR (6 Mo, ~20 projets ; 64 kits d'usine dans le projet 0)
 ```
+
+Ensuite, la LXR n'écrit jamais `card.img` : ce qu'elle sauvegarde (SAVE + PROJECT, comme sur la vraie) va dans des
+morceaux de 32 Ko à côté (`seg000.bin`…, avec `seg.id`), écrits un par un 1 s après sa dernière écriture (bande SAUV :
+morceaux écrits, « * » tant qu'il en reste). Au lancement : `card.img`, puis les morceaux par-dessus. Pour repartir de
+la carte d'usine : effacer `seg*.bin` et `seg.id` (un `card.img` remplacé ignore de lui-même les anciens morceaux).
 
 Puis, au menu d'allumage d'Avrek OS, choisir **LXR-02.pgi**. La LXR démarre (« Sonic Potions / LXR2 Drums V 1.7 »,
 puis le chargement des kits). Sans `card.img`, elle démarre sans carte (« No Card! ») avec un kit vide.
@@ -33,7 +38,8 @@ puis le chargement des kits). Sans `card.img`, elle démarre sans carte (« No C
 
 Les LED de la LXR s'allument sur les pads (pas en rouge, voix en jaune, OSC… en bleu, BAR en vert ; éteintes en
 faible). L'écran montre le LCD de la LXR et l'état de VOICE / PERF / LOAD / SAVE et SHIFT / PLAY / REC / COPY. Bandes :
-CARTE (carte lue), SAUV (sauvegardes de la carte faites), VOL, SOUS (trames de son manquées : doit rester à 0).
+CARTE (carte lue), SAUV (morceaux de la carte écrits), VOL, SOUS (trames de son manquées : doit rester à 0), RES (réserve de son la plus basse de la dernière
+seconde, en ms : 20-23 normal, proche de 0 = la LXR peine à suivre).
 
 ## Construire
 

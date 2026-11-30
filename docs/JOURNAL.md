@@ -1420,3 +1420,16 @@ Retours du propriétaire après essai des 9 firmwares :
   encodeur, POT1, pas + PLAY : LED et son, zéro sous-alimentation en régime). **Pas encore sur la machine.** À
   surveiller là-bas : la charge (le calcul de la LXR prend ~50 % d'un 216 MHz avec TCM ; ici SDRAM avec cache), la
   réserve (bande SOUS), la sauvegarde de 2 Mo (bloque l'écran de la LXR ~1-2 s, le son continue).
+- **30/11, fin de matinée : carte de la LXR à 6 Mo, sauvegarde par morceaux.** En répondant au propriétaire : avec le
+  son calculé dans la coroutine, la réécriture de toute la carte (2 Mo, un seul `file_write` depuis tick) **coupait le
+  son** pendant l'écriture (corrigé ici, je lui avais dit l'inverse). Maintenant : `card.img` (6 Mo, ~20 projets de
+  ~250 Ko : 64 kits, 64 patterns, songs) n'est jamais réécrit ; les morceaux de 32 Ko touchés par la LXR sont écrits
+  dans `segNNN.bin`, un par tour de boucle, 1 s après sa dernière écriture, la réserve de son passant de 1024 à 2048
+  trames (46 ms) avant chacun ; `seg.id` = empreinte (FNV) du card.img d'origine, les morceaux ne sont relus que si
+  elle correspond. Mémoire de l'invité : 7,2 Mo sur 8. `vdev_own_lxr02` : SAVE + PROJECT (pas 11), clic, clic, puis
+  relance de l'invité : carte en RAM identique.
+  Vu au test : une sauvegarde de la LXR pouvait couper le son ~130 ms (pas nos écritures : 1 ms chacune au virtuel,
+  zéro trame perdue) : quand le firmware attend dans HAL_Delay (message « Saving… »), sa boucle ne calcule plus le
+  son. Maintenant, dans HAL_Delay, la carte calcule à la place de TIM2 (sauf si soundengine_process tient son verrou :
+  TIM2 en marche sans son interruption). Nouvelle bande RES : réserve de son la plus basse de la dernière seconde (ms).
+  `vdev_own_lxr02` 14/14, zéro trame perdue du démarrage à la fin (sauvegarde comprise).

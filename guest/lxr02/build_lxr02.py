@@ -13,7 +13,7 @@ usage : guest/lxr02/build_lxr02.py [sortie.pgi]        → guest/lxr02/LXR-02.pg
   3. compilation par arm-none-eabi-gcc (le compilateur d'Erica Synths), avec ses options fichier par fichier, sauf les
      pilotes HAL de ST, le démarrage et syscalls/sysmem/delay (remplacés par hal.c, board.c, syscalls.c) ;
   4. édition des liens à 0x81800000 (lxr02.ld), newlib-nano ; image brute = .text + .data, vérifiée ;
-  5. la carte SD de la LXR : une image FAT de 2 Mo avec le projet 0 rempli des 64 premiers kits d'usine de la LXR-02
+  5. la carte SD de la LXR : une image FAT de 6 Mo avec le projet 0 rempli des 64 premiers kits d'usine de la LXR-02
      (fichiers .SND du dépôt Elixir, assets/kits/factory, distribués avec l'accord d'Erica Synths).
 
 Licences : firmware GPL-3.0 (Erica Synths) ; le .pgi et card.img sont pour l'usage personnel du propriétaire, jamais
@@ -36,7 +36,7 @@ KITS_REPO, KITS_URL, KITS_COMMIT = os.path.join(SRC, 'elixir'), 'https://github.
 B = os.path.join(HERE, 'build')
 GEN = os.path.join(B, 'gen')
 SDRAM8_BASE, SDRAM8_LIMIT, MAGIC = 0x81800000, 0x7FE000, 0x31494750
-CARD_MB = 2
+CARD_MB = 6
 CC = 'arm-none-eabi-gcc'
 ARCH = ['-mcpu=cortex-m7', '-mthumb', '-mfpu=fpv5-d16', '-mfloat-abi=hard', '-mfp16-format=ieee']
 

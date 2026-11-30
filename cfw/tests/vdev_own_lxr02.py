@@ -7,7 +7,9 @@ Play+, guest/lxr02), construit par guest/lxr02/build_lxr02.py, avec sa carte SD 
   * le son est calculé (tours de DMA simulés) ;
   * PLAY (bouton B7 de la matrice) : la LED START_STOP s'allume et la séquence fait du son (le kit 1 a un motif ? sinon
     on pose des pas : pads de la rangée 1 = pas 1..16) ;
-  * l'encodeur (DATA) et le potard 1 (POT1) changent le texte du LCD.
+  * l'encodeur (DATA) et le potard 1 (POT1) changent le texte du LCD ;
+  * SAVE + PROJECT (pas 11), clic, clic : les morceaux modifiés de la carte sont écrits (segNNN.bin, seg.id) sans son
+    manqué ; relancée, la LXR relit card.img + les morceaux : sa carte en RAM est celle d'avant.
 
 usage: TARGET=playplus-1.3.0-own scripts/test.sh vdev_own_lxr02   ($LXR_PGI : un .pgi déjà construit, avec card.img à côté)"""
 import os
@@ -77,11 +79,11 @@ def main():
         base = r('pgi')
         check('%s chargé (grande zone SDRAM), init finie' % NAME, base == 0x81800000 and r('ready') == 1,
               '%#x msg=%s' % (base, cstr(vp, r('msg')) if r('msg') else '-'))
-        check('carte SD de la LXR lue (card.img, 2 Mo)', g('card_blocks') == 4096, str(g('card_blocks')))
+        check('carte SD de la LXR lue (card.img, 6 Mo)', g('card_blocks') == 12288, str(g('card_blocks')))
 
         def diag():
-            print('DIAG', {k: g(k) for k in ('co_state', 'n_yield', 'y_slice', 'y_idle', 'n_audio', 'rounds', 'late', 'late_lock',
-                                             'late_off', 'late_fail', 'under', 'n_tim14') if k in S})
+            print('DIAG', {k: g(k) for k in ('co_state', 'n_yield', 'y_slice', 'y_idle', 'n_audio', 'rounds', 'under', 'n_tim14',
+                                             'card_saves', 'card_pending', 'seg_loaded', 'ring_target', 'under_w', 'w_ms_max', 'res_min') if k in S})
 
         def lcd():
             a = bytes(vp.mu.mem_read(S['lcd_ddram'], 128))
@@ -125,7 +127,56 @@ def main():
         t1 = lcd()
         check('potard 1 (POT1) : le LCD change', t1 != t0, '%r -> %r' % (t0, t1))
         diag()
-        s.tap(7, after_ms=300)
+        s.tap(7, after_ms=300)                            # stop
+
+        # ---- sauvegarde du projet (manuel : SAVE + PROJECT = pas 11, encodeur, encodeur) et écriture par morceaux
+        u0, w0 = g('under'), g('card_saves')
+        vp.inputs.button(3, 0)                            # B3 = SAVE, tenu
+        s.run_ms(80)
+        s.pad(0, 10, hold_ms=80, after_ms=200)            # pas 11 = PROJECT
+        vp.inputs.button(3, 1)
+        s.run_ms(500)
+        l1 = lcd()
+        s.tap(6, after_ms=600)                            # clic DATA : numéro choisi
+        l2 = lcd()
+        s.tap(6, after_ms=600)                            # clic DATA : nom gardé, sauvegarde
+        l3 = lcd()
+        print('SAUVEGARDE LCD :', l1, '/', l2, '/', l3)
+        s.vp.eve.screenshot(os.path.join(d, 'own_lxr02_4_save.png'), 2)
+        for _ in range(80):
+            s.run_ms(250)
+            if g('card_saves') > w0 and g('card_pending') == 0:
+                break
+        diag()
+        segs = [x for x in subprocess.run(['mdir', '-b', '-i', img, '::/Guests/' + NAME], env=env, capture_output=True,
+                                          text=True).stdout.split() if 'SEG' in x.upper()]
+        check('sauvegarde : morceaux de la carte écrits (segNNN.bin + seg.id)', g('card_saves') > w0 and g('card_pending') == 0
+              and any(x.upper().endswith('SEG.ID') for x in segs), '%d écrits, en attente %d, fichiers %s' % (
+                  g('card_saves') - w0, g('card_pending'), segs[:12]))
+        check('pas de son manqué pendant la sauvegarde', g('under') == u0, '%d trames' % (g('under') - u0))
+        card_ram = bytes(vp.mu.mem_read(S['card'], 6 * 1024 * 1024))
+
+        # ---- relance de la LXR : card.img + morceaux = la carte sauvegardée
+        del s, vp
+        s = open_device(sys.argv[1])
+        vp = s.vp
+        hle.enable_audio(vp)
+        for _ in range(60):
+            st = vp.r32(CFW_RAM)
+            m = st and vp.r32(st + 4) == 1 and vp.r32(st + O['menu'])
+            if m and vp.r32(m) == 1:
+                break
+            s.run_ms(200)
+        s.tap(6, after_ms=100)
+        for _ in range(100):
+            if r('pgi') and r('ready'):
+                break
+            s.run_ms(200)
+        n = g('seg_loaded')
+        card2 = bytes(vp.mu.mem_read(S['card'], 6 * 1024 * 1024))
+        diff = [i for i in range(192) if card2[i * 32768:(i + 1) * 32768] != card_ram[i * 32768:(i + 1) * 32768]]
+        check('relance : morceaux relus par-dessus card.img, carte identique à la sauvegarde', n > 0 and not diff,
+              '%d morceaux relus, morceaux différents %s' % (n, diff[:10]))
     finally:
         subprocess.run(['mdel', '-i', img, '::/Guests/%s.pgi' % NAME], env=env, capture_output=True)
         subprocess.run(['mdel', '-i', img, '::/Guests/boot.txt'], env=env, capture_output=True)
