@@ -17,8 +17,8 @@
  *
  * Commandes : la matrice docs/correspondance/lxr02.json (faite par le propriétaire avec la page de câblage), traduite
  * en tables C par build_lxr02.py (build/gen/map_lxr.h). Écran : le texte du LCD HD44780 (2 x 16) dessiné en points sur
- * l'image 240 x 240 de l'invité. Carte SD : une image FAT de 2 Mo (/Guests/LXR-02/card.img) gardée en RAM, réécrite
- * sur la carte du Play+ 2 s après la dernière écriture de la LXR. */
+ * l'image 240 x 240 de l'invité. Carte SD : une image FAT de 6 Mo (/Guests/LXR-02/card.img) gardée en RAM ; les morceaux
+ * modifiés sont réécrits un par un (voir « carte SD »). */
 #include <string.h>
 #include "board.h"
 #include "main.h"
@@ -356,13 +356,26 @@ uint32_t lxr_board_rng(void)
     return rng_state = x;
 }
 
-/* ============================================================================================= carte SD (en RAM) */
-#define CARD_BYTES (2u * 1024u * 1024u)
+/* ============================================================================================= carte SD (en RAM)
+ * La carte de la LXR (image FAT de 6 Mo, ~20 projets) vit en RAM. Sur la carte du Play+, dans /Guests/LXR-02/ :
+ *  - card.img : l'image d'origine (celle qu'on installe), jamais réécrite ;
+ *  - segNNN.bin : les morceaux de 32 Ko que la LXR a modifiés depuis, écrits un par tour de boucle d'Avrek OS, 1 s après
+ *    sa dernière écriture (une sauvegarde de projet en touche ~8) ; avant chacun, la réserve de son passe de 23 à 46 ms
+ *    pour que le son ne coupe pas pendant l'écriture ;
+ *  - seg.id : l'empreinte du card.img sur lequel les morceaux s'appliquent. Au lancement : card.img, puis les morceaux
+ *    par-dessus, seulement si seg.id correspond (un card.img remplacé ignore les anciens morceaux). */
+#define CARD_BYTES (6u * 1024u * 1024u)
 #define CARD_FILE "card.img"
+#define SEG_BYTES 32768u
+#define NSEG (CARD_BYTES / SEG_BYTES)
 static uint8_t card[CARD_BYTES] __attribute__((aligned(4)));
-static uint32_t card_blocks;
-static volatile uint32_t card_dirty, card_wr_ms, card_saves;
-static int card_state;                               /* 0 absente, 1 lue, 2 erreur d'écriture */
+static uint32_t card_blocks, card_id;
+static uint32_t seg_dirty[(NSEG + 31u) / 32u];
+static volatile uint32_t card_wr_ms, card_saves, card_pending, under_w, w_ms_max;
+static volatile uint32_t under;
+static int card_state, id_written, seg_loaded;     /* card_state : 0 absente, 1 lue, 2 erreur d'écriture */
+static uint32_t ring_fill(void);
+static void ring_set_target(uint32_t frames);
 uint32_t lxr_board_sd_blocks(void) { return card_blocks; }
 int lxr_board_sd_read(uint8_t *buf, uint32_t block, uint32_t n)
 {
@@ -373,38 +386,103 @@ int lxr_board_sd_read(uint8_t *buf, uint32_t block, uint32_t n)
 }
 int lxr_board_sd_write(const uint8_t *buf, uint32_t block, uint32_t n)
 {
-    if (block + n > card_blocks)
+    uint32_t sg, s_last;
+    if (!n || block + n > card_blocks)
         return -1;
     memcpy(card + block * 512u, buf, n * 512u);
-    card_dirty = 1;
+    s_last = (block + n - 1u) * 512u / SEG_BYTES;
+    for (sg = block * 512u / SEG_BYTES; sg <= s_last; sg++)
+        seg_dirty[sg >> 5] |= 1u << (sg & 31u);
     card_wr_ms = host->millis();
     return 0;
 }
-static void card_load(void)
+static void seg_name(char *o, uint32_t i)
 {
-    int h = host->fopen(CARD_FILE), r;
+    o[0] = 's', o[1] = 'e', o[2] = 'g';
+    o[3] = (char)('0' + i / 100u), o[4] = (char)('0' + i / 10u % 10u), o[5] = (char)('0' + i % 10u);
+    o[6] = '.', o[7] = 'b', o[8] = 'i', o[9] = 'n', o[10] = 0;
+}
+static uint32_t fnv(const uint8_t *p, uint32_t n, uint32_t h)
+{
+    while (n--)
+        h = (h ^ *p++) * 16777619u;
+    return h;
+}
+static int read_all(const char *name, uint8_t *dst, uint32_t max)
+{
+    int h = host->fopen(name), r;
     uint32_t total = 0;
     if (h < 0)
-        return;
-    while (total < CARD_BYTES) {
-        r = host->fread(h, card + total, CARD_BYTES - total < 32768u ? CARD_BYTES - total : 32768u);
+        return -1;
+    while (total < max) {
+        r = host->fread(h, dst + total, max - total < 32768u ? max - total : 32768u);
         if (r <= 0)
             break;
         total += (uint32_t)r;
     }
     host->fclose(h);
-    card_blocks = total / 512u;
-    card_state = card_blocks ? 1 : 0;
+    return (int)total;
 }
-static void card_flush(void)
-{   /* depuis tick(), firmware suspendu ; 2 s sans écriture : la LXR a fini sa sauvegarde */
-    if (!card_dirty || host->millis() - card_wr_ms < 2000u)
+static void card_load(void)
+{
+    uint32_t id = 0, i;
+    char nm[12];
+    const int n = read_all(CARD_FILE, card, CARD_BYTES);
+    if (n <= 0)
         return;
-    card_dirty = 0;
-    if (host->file_write(CARD_FILE, card, card_blocks * 512u) == 0)
+    card_blocks = (uint32_t)n / 512u;
+    card_state = 1;
+    card_id = fnv(card, (uint32_t)n, 2166136261u) | 1u;   /* jamais 0 */
+    if (host->file_read("seg.id", &id, 4) == 4 && id == card_id) {
+        id_written = 1;
+        for (i = 0; i < NSEG && (i + 1u) * SEG_BYTES <= (uint32_t)n; i++) {
+            seg_name(nm, i);
+            if (read_all(nm, card + i * SEG_BYTES, SEG_BYTES) == (int)SEG_BYTES)
+                seg_loaded++;
+        }
+    }
+}
+/* depuis tick() (firmware suspendu) : au plus un morceau par appel */
+static void card_flush(void)
+{
+    uint32_t i, k = 0, t;
+    char nm[12];
+    for (i = 0; i < (NSEG + 31u) / 32u; i++)
+        k |= seg_dirty[i];
+    card_pending = k != 0;
+    if (!k) {
+        ring_set_target(0);
+        return;
+    }
+    if (host->millis() - card_wr_ms < 1000u)        /* la LXR écrit encore (une sauvegarde = plusieurs fichiers) */
+        return;
+    ring_set_target(2048u);                          /* réserve de son doublée avant d'écrire */
+    if (ring_fill() < 1900u)
+        return;
+    if (!id_written) {
+        if (host->file_write("seg.id", &card_id, 4) != 0) {
+            card_state = 2;
+            return;
+        }
+        id_written = 1;
+    }
+    for (i = 0; i < NSEG; i++)
+        if (seg_dirty[i >> 5] & (1u << (i & 31u)))
+            break;
+    seg_dirty[i >> 5] &= ~(1u << (i & 31u));         /* (réécrite par la LXR pendant l'écriture : redevient sale) */
+    seg_name(nm, i);
+    k = under;                                       /* (diagnostic : son manqué et durée pendant l'écriture) */
+    t = host->millis();
+    if (host->file_write(nm, card + i * SEG_BYTES, SEG_BYTES) == 0)
         card_saves++;
-    else
+    else {
         card_state = 2;
+        seg_dirty[i >> 5] |= 1u << (i & 31u);
+    }
+    under_w += under - k;
+    t = host->millis() - t;
+    if (t > w_ms_max)
+        w_ms_max = t;
 }
 
 /* ================================================================================================= son (DMA I2S)
@@ -417,13 +495,17 @@ static void card_flush(void)
  * (USE_INTERRUPT_ONLY_DURING_SAVE_PROJ = 1, Core/Inc/Soundengine/config.h). Ici la boucle du firmware ne tourne que par
  * tranches : les tours de DMA se font donc DANS la coroutine (lxr_board_hook), dès qu'il y a de la place dans la
  * réserve et que le bloc suivant est prêt, et l'interruption audio ne fait que recopier la réserve (LXR_TARGET trames,
- * ~23 ms : de quoi couvrir les moments où Avrek OS a la main). */
+ * ~23 ms : de quoi couvrir les moments où Avrek OS a la main ; 46 ms avant une écriture sur la carte). */
 #define RING 4096u
 #define LXR_TARGET 1024u
 static int16_t ring[RING * 2];
 static volatile uint32_t ring_w, ring_r;
 static const uint16_t *i2s_buf[2];
-static volatile uint32_t rounds, under, n_audio, n_tim14, primed;
+static volatile uint32_t rounds, n_audio, n_tim14, primed;
+static volatile uint32_t ring_target = LXR_TARGET;
+static volatile uint32_t res_min = 0xFFFFFFFFu;     /* trames, remis à zéro chaque seconde par la bande RES */
+static uint32_t ring_fill(void) { return ring_w - ring_r; }
+static void ring_set_target(uint32_t frames) { ring_target = frames ? frames : LXR_TARGET; }
 
 void lxr_board_i2s_started(I2S_HandleTypeDef *h, const uint16_t *buf, uint16_t size)
 {
@@ -487,15 +569,22 @@ static void tim14_round(void)
 /* un tour de DMA : la moitié de tampon qui vient d'être « jouée » va dans la réserve, la LXR change de moitié
  * (HAL_I2S_TxCpltCallback, SPI2 puis SPI3), TIM14 avance, et TIM2 calcule le bloc suivant s'il est en marche (pendant
  * les sauvegardes) ; sinon c'est soundengine_process(), dans la boucle du firmware. */
-static void dma_rounds(void)
+static int tim2_armed(void) { return (TIM2->CR1 & TIM_CR1_CEN) && (TIM2->DIER & TIM_DIER_UIE); }
+/* idle : le firmware attend dans HAL_Delay (message affiché pendant une sauvegarde, un chargement…). Sa boucle ne
+ * calcule plus le son ; sur la machine le DMA rejouerait alors les mêmes tampons. Ici on calcule à la place de TIM2
+ * comme s'il était en marche (le firmware n'est pas dans soundengine_process : pas de calcul en double). */
+static void dma_rounds(int idle)
 {
     int n;
+    const int tim2 = tim2_armed() || (idle && (TIM2->DIER & TIM_DIER_UIE || !(TIM2->CR1 & TIM_CR1_CEN)));
     for (n = 0; n < 2; n++) {
         const int16_t *a = (const int16_t *)i2s_buf[0], *b = (const int16_t *)i2s_buf[1];
         uint32_t i, w;
         if (!a && !b)                                /* codec pas encore démarré */
             return;
-        if (ring_w - ring_r > LXR_TARGET - 64u || bCurrentSampleValid != SAMPLE_VALID)
+        if (bCurrentSampleValid != SAMPLE_VALID && tim2)
+            irq(TIM2_IRQHandler);
+        if (ring_w - ring_r > ring_target - 64u || bCurrentSampleValid != SAMPLE_VALID)
             return;                                  /* réserve pleine, ou bloc suivant pas encore calculé */
         for (i = 0; i < 64; i++) {
             w = (ring_w + i) & (RING - 1);
@@ -511,12 +600,12 @@ static void dma_rounds(void)
             HAL_I2S_TxCpltCallback(&hi2s3);
         in_irq = 0;
         tim14_round();
-        if ((TIM2->CR1 & TIM_CR1_CEN) && (TIM2->DIER & TIM_DIER_UIE))
+        if (tim2)
             irq(TIM2_IRQHandler);
         rounds++;
     }
 }
-static void dispatch(void)
+static void dispatch(int idle)
 {
     int n;
     clock_update();
@@ -534,7 +623,7 @@ static void dispatch(void)
         if (now >= systick_due)                      /* très en retard (Play+ occupé) : on ne rattrape pas tout */
             systick_due = now + CYC_MS;
     }
-    dma_rounds();
+    dma_rounds(idle);
 }
 /* rendre la main : tranche écoulée et réserve assez pleine, ou tranche longue (Avrek OS doit vivre aussi) */
 static int slice_over(void)
@@ -542,13 +631,13 @@ static int slice_over(void)
     const uint32_t dt = CYCCNT - slice_t0;
     if (dt > LXR_SLICE_MAX_US * (PP_HZ / 1000000u))
         return 1;
-    return dt > LXR_SLICE_US * (PP_HZ / 1000000u) && ring_w - ring_r >= LXR_TARGET / 2u;
+    return dt > LXR_SLICE_US * (PP_HZ / 1000000u) && ring_w - ring_r >= ring_target / 2u;
 }
 void lxr_board_hook(void)
 {
     if (in_irq || co_state != 1 || __get_PRIMASK())
         return;
-    dispatch();
+    dispatch(0);
     if (slice_over() && can_yield()) {
         y_slice++;
         co_yield();
@@ -560,7 +649,7 @@ void lxr_board_idle(void)
         clock_update();
         return;
     }
-    dispatch();
+    dispatch(1);
     if (can_yield()) {
         y_idle++;
         co_yield();
@@ -595,6 +684,8 @@ static void audio(short *l, short *r, unsigned int n)
     }
     if (w - rr >= LXR_TARGET / 2u)
         primed = 1;
+    if (primed && w - rr < res_min)                  /* réserve la plus basse (bande RES) */
+        res_min = w - rr;
     ring_r = rr;
 }
 
@@ -718,9 +809,9 @@ static void leds_out(void)
 }
 
 /* ============================================================================================ bandes latérales */
-static char b_sd[6], b_und[6], b_vol[6], b_sav[6];
+static char b_sd[6], b_und[6], b_vol[6], b_sav[8], b_res[6];
 static const char *bands[16] = {"LXR", "02", "CARTE", b_sd, "SAUV", b_sav, "VOL", b_vol,
-                                "SOUS", b_und, 0, 0, 0, 0, 0, 0};
+                                "SOUS", b_und, "RES", b_res, 0, 0, 0, 0};
 static void num(char *o, uint32_t v)
 {
     char t[8];
@@ -743,7 +834,24 @@ static void bands_out(void)
     b_sd[i] = 0;
     num(b_und, under);
     num(b_vol, (uint32_t)master * 100u / 128u);
+    {   /* RES : réserve de son la plus basse de la dernière seconde, en ms (23 normal ; vers 0 = coupures proches) */
+        static uint32_t res_ms;
+        if (host->millis() - res_ms >= 1000u) {
+            const uint32_t m = res_min;
+            res_ms = host->millis();
+            res_min = 0xFFFFFFFFu;
+            if (m == 0xFFFFFFFFu)
+                b_res[0] = '-', b_res[1] = 0;
+            else
+                num(b_res, m * 1000u / 44100u);
+        }
+    }
     num(b_sav, card_saves);
+    if (card_pending) {                              /* morceaux encore à écrire : « 12* » */
+        for (i = 0; b_sav[i]; i++)
+            ;
+        b_sav[i] = '*', b_sav[i + 1] = 0;
+    }
 }
 
 /* ============================================================================================ l'invité PGI */
