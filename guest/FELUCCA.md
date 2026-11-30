@@ -50,3 +50,14 @@ personnel, ne pas les distribuer.
   muette seule). Pas encore sur la machine (charge processeur : à surveiller, le virtuel montrait CALC jusqu'à 88 %
   pendant l'écran de démarrage).
 - Captures pour la page de câblage : `choralroot/captures/` (l'émulateur compilé pour Linux, 122 écrans par scénario).
+
+## FM-1 SID (30/11, Avrek OS 0.10.0)
+
+- joakimeriksson/fm1-sid (`677c0fb`, 0.4) : lecteur .sid / GoatTracker, éditeur GoatTracker, synthé SID et son
+  séquenceur, reSID 0.16. Pas un firmware Felucca : il tourne sur fm1-dock, en **module**. On compile son module tel
+  quel (`dock/fm1sid_module.c`) sur **notre hôte fm1-dock** (`fm1sid/hbhost.h` : écran, LED, banques de flash, MASTER),
+  puis `sdk/webapi_pgi.h` (son sous interruption). reSID : celui d'fm1-dock (`modules/sid/resid`, tables constantes),
+  m6502.h de floooh/chips. Morceaux : `web/house.sid` et les exemples GoatTracker du dépôt (`dock/mkpack.py`).
+  `guest/felucca_build.py fm1sid` (1,25 Mo) ; test : `FEL=fm1sid FEL_SOUND_PAD=7,4 scripts/test.sh vdev_own_felucca`
+  (11/11). Chansons de l'éditeur gardées sur la carte (`/Guests/FM1SID/flashNN.bin`). Pas encore sur la machine.
+- Captures pour la page de câblage : `fm1sid/captures/` (le même hôte sur PC, `build_harness.sh`, 54 écrans).
