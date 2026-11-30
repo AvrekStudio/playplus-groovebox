@@ -68,6 +68,36 @@ def gen_choralroot(repo):
     return [gen]
 
 
+def gen_fm1sid(repo):
+    """FM-1 SID : ses en-têtes (firmware/gen_assets.py : la police, la musique d'fm1-sid ; tools/combtab.c : les tables du
+    modèle propre), le paquet de morceaux (dock/mkpack.py : web/house.sid et les exemples GoatTracker de tunes/) ;
+    reSID 0.16 et m6502.h dans ext/ (reSID : celui d'fm1-dock, modules/sid/resid, le même aux tables constantes)"""
+    gen = os.path.join(repo, 'build', 'pp')
+    os.makedirs(gen, exist_ok=True)
+    dock = os.path.join(SRC, 'fm1-dock')
+    if not os.path.isdir(dock):
+        run(['git', 'clone', '-q', 'https://github.com/joakimeriksson/fm1-dock', dock])
+    run(['git', '-C', dock, 'checkout', '-q', FM1_DOCK_COMMIT])
+    ext = os.path.join(repo, 'ext')
+    os.makedirs(os.path.join(ext, 'chips'), exist_ok=True)
+    if not os.path.exists(os.path.join(ext, 'resid-0.16')):
+        os.symlink(os.path.join(dock, 'modules', 'sid', 'resid'), os.path.join(ext, 'resid-0.16'))
+    if not os.path.exists(os.path.join(ext, 'chips', 'm6502.h')):
+        run(['curl', '-sSfL', '-o', os.path.join(ext, 'chips', 'm6502.h'),
+             'https://raw.githubusercontent.com/floooh/chips/master/chips/m6502.h'])
+    if not os.path.exists(os.path.join(gen, 'pack.c')):
+        run([sys.executable, 'firmware/gen_assets.py', os.path.join(gen, 'assets.h')], cwd=repo)
+        run(['cc', '-O2', '-Isrc', '-o', os.path.join(gen, 'combtab'), 'tools/combtab.c'], cwd=repo)
+        open(os.path.join(gen, 'sid_comb.h'), 'w').write(run([os.path.join(gen, 'combtab')]).stdout)
+        tunes = ['web/house.sid'] + sorted('tunes/goattracker/' + f for f in os.listdir(os.path.join(repo, 'tunes', 'goattracker'))
+                                           if f.endswith('.sng'))
+        run([sys.executable, 'dock/mkpack.py', os.path.join(gen, 'pack.c')] + tunes, cwd=repo)
+    return [gen, os.path.join(dock, 'modules', 'lib'), os.path.join(dock, 'firmware', 'dock')]
+
+
+FM1_DOCK_COMMIT = '623ae07'
+
+
 def gen_sloop_like(repo):
     """les en-têtes de tools/build.py generate() (police, icônes, tables, samples, kits, patchs FM6, logo)"""
     gen = os.path.join(repo, 'build', 'gen')
@@ -104,6 +134,11 @@ FW = {
                        commit='66ea841', gen=gen_choralroot, inc=['firmware/src', 'firmware/hal', 'tools/emu', 'tests'],
                        harness=True, big=True, std='gnu11', pre=['coralflower/shim'],
                        defs=['-DFELUCCA_VERSION="ChoralRoot 0.46 Play+"', '-DFELUCCA_SLICER=0', '-D_Thread_local=']),
+    'fm1sid': dict(name='FM1SID', repo='fm1-sid', url='https://github.com/joakimeriksson/fm1-sid', commit='677c0fb',
+                   gen=gen_fm1sid, inc=['dock', 'firmware', 'src', 'player', 'ext/chips'], big=True, harness=True, defs=['-DSID_COMB_CONST'],
+                   units=['src/sid.c', 'src/sidsynth.c', 'player/psid.c', 'player/gt2.c', 'player/gt2edit.c', 'build/pp/pack.c'],
+                   cxx=dict(dir='ext/resid-0.16', files=['dock/resid_glue.cc'], rt=False, flags=['-fno-rtti', '-fno-threadsafe-statics',
+                            '-fno-use-cxa-atexit', '-nostdinc++'], inc=['ext/resid-0.16'])),
     'jangada': dict(name='JANGADA', repo='jangada', url='https://github.com/zednaked/jangada', commit='b546675',
                     gen=gen_skiff, inc=['firmware/src', 'firmware/hal']),
     'karma': dict(name='KARMA', repo='karma-fm1', url='https://github.com/eatyourgreensstudio-dotcom/karma-fm1',
@@ -147,21 +182,25 @@ def build(nom, out=None):
                  (os.path.join(HERE, 'sdk', 'aeabi.c'), 'aeabi.o')] + \
             ([(os.path.join(HERE, 'sdk', 'hostlibc.c'), 'hostlibc.o')] if f.get('harness') else []) + \
             [(os.path.join(HERE, 'sdk', 'libm_lite.c'), 'libm_lite.o'), (os.path.join(HERE, 'sdk', 'rtconv.c'), 'rtconv.o')] + [ (os.path.join(HERE, 'vector37', 'rt64.c'), 'rt64.o')] + \
-            [(os.path.join(repo, x), os.path.basename(x)[:-2] + '.o') for x in f.get('units', [])]:
+            [(os.path.join(repo, x), 'u_' + os.path.basename(x)[:-2] + '.o') for x in f.get('units', [])]:
         run(cc + ['-c', s, '-o', os.path.join(bdir, o)])
         objs.append(os.path.join(bdir, o))
     if f.get('cxx'):                            # (la partie C++ : un .o par .cc, comme le firmware)
         x = f['cxx']
         cxx = ['clang++'] + [a for a in cc[1:] if not a.startswith('-std=')] + x['flags'] + \
             [a for d in x['inc'] for a in ('-I', os.path.join(repo, d))]
-        for dp, _, fs in sorted(os.walk(os.path.join(repo, x['dir']))):
+        for fx in x.get('files', []):           # (des .cc hors du dossier : la colle de reSID d'fm1-sid)
+            o = os.path.join(bdir, 'cxx_' + fx.replace('/', '_')[:-3] + '.o')
+            run(cxx + ['-c', os.path.join(repo, fx), '-o', o])
+            objs.append(o)
+        for dp, _, fs in sorted(os.walk(os.path.join(repo, x['dir']), followlinks=True)):
             for fn in sorted(fs):
                 if fn.endswith('.cc'):
                     o = os.path.join(bdir, 'cxx_' + os.path.relpath(os.path.join(dp, fn), repo).replace('/', '_')[:-3] + '.o')
                     if not os.path.exists(o) or os.path.getmtime(o) < os.path.getmtime(os.path.join(dp, fn)):
                         run(cxx + ['-c', os.path.join(dp, fn), '-o', o])
                     objs.append(o)
-    if f.get('cxx'):
+    if f.get('cxx') and f['cxx'].get('rt', True):     # (FM-1 SID : sa colle de reSID a déjà new / delete)
         o = os.path.join(bdir, 'cxxrt.o')
         run(cxx + ['-c', os.path.join(HERE, 'sdk', 'cxxrt.cc'), '-o', o])
         objs.append(o)

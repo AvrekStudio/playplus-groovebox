@@ -7,6 +7,9 @@ les plus récentes sont en bas.
 
 ## État actuel (à tenir à jour)
 
+- **30/11, 23 h : FM-1 SID (joakimeriksson, 0.4) en invité** (`guest/fm1sid`) : son module fm1-dock sur notre hôte
+  fm1-dock (`hbhost.h`). `vdev_own_felucca` 11/11 ; page de câblage : façade, rôles par mode, 54 captures. Pas encore
+  sur la machine.
 - **30/11, 22 h : ChoralRoot (Quixotic7, 0.46) en invité** (`guest/choralroot`, `guest/FELUCCA.md`). `vdev_own_felucca`
   11/11 au virtuel ; matrice par défaut = celle de CoralFlower (en attendant celle du propriétaire). Page de câblage :
   ChoralRoot ajouté (façade, rôles, 10 combinaisons, **122 captures d'écran** par groupe). Pas encore sur la machine.
@@ -1540,3 +1543,10 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   captures : compilé pour Linux (SDL2, `os/lock.h` et MIDI bouchés), 122 écrans en 4 s (`guest/choralroot/captures`).
 - Invité : la moitié firmware de cet émulateur (`emu_fw.c`) + notre couche (`plat_choralroot.c`) + `webapi_pgi.h`.
   Compilé du premier coup (3,7 Mo dans la zone de 8 Mo). Racine C4 = pad 7,4 pour le test du son.
+
+### 30/11/2026 (23 h) — FM-1 SID : page de câblage et invité
+
+- fm1-sid n'a pas d'émulateur en C (son émulateur web exécute le binaire du FM-1) ; il a un module fm1-dock propre
+  (`hb_module_t` : init, render, ui, draw). On a refait l'hôte d'fm1-dock (`guest/fm1sid/hbhost.h`) : le même code sert
+  au Play+ et au banc de captures sur PC (temps simulé, scripts). reSID 0.16 pris dans fm1-dock (zimmers.net hors
+  d'atteinte). `felucca_build.py` : `units` et `cxx.files` / `cxx.rt` pour ça.
