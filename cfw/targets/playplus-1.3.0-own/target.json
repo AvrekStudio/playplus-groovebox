@@ -35,7 +35,8 @@
       "sources": [
         "../../src/version.c",
         "../../src/own.c",
-        "../../src/own_guest.c"
+        "../../src/own_guest.c",
+        "../../src/chip.c"
       ],
       "hooks": [
         {
@@ -71,6 +72,34 @@
           "addr": "0x600aca2a",
           "expect": "0x600af998",
           "symbol": "cfw_own_led_blink"
+        },
+        {
+          "what": "voix DIRT, vtable 0x6008c830 case 2 (chip.c : CHIP à la place de DIRT, réglage du menu Avrek OS)",
+          "addr": "0x6008c838",
+          "expect": "0x60141961",
+          "symbol": "cfw_dirt_event",
+          "vtable": "0x6008c830"
+        },
+        {
+          "what": "voix DIRT, vtable 0x6008c830 case 3 (chip.c : CHIP à la place de DIRT, réglage du menu Avrek OS)",
+          "addr": "0x6008c83c",
+          "expect": "0x601418c9",
+          "symbol": "cfw_dirt_param",
+          "vtable": "0x6008c830"
+        },
+        {
+          "what": "voix DIRT, vtable 0x6008c830 case 4 (chip.c : CHIP à la place de DIRT, réglage du menu Avrek OS)",
+          "addr": "0x6008c840",
+          "expect": "0x60141889",
+          "symbol": "cfw_dirt_render",
+          "vtable": "0x6008c830"
+        },
+        {
+          "what": "voix DIRT, vtable 0x6008c830 case 6 (chip.c : CHIP à la place de DIRT, réglage du menu Avrek OS)",
+          "addr": "0x6008c848",
+          "expect": "0x60141801",
+          "symbol": "cfw_dirt_active",
+          "vtable": "0x6008c830"
         }
       ],
       "entry_points": [

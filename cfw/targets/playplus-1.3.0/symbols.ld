@@ -111,3 +111,9 @@ fw_menu_build_cc       = 0x600e7cf9; /* (ctx, menu, channel): a channel's 8 CC r
 fw_step_toggle         = 0x600de6f1; /* (selection, track, step): as a step pad: default step + on, or off */
 fw_preview_on          = 0x60108f19; /* (AvrekStudio, 29/11) (séquenceur 0x2001e30c, pas) : fait sonner le pas sur une voix de pré-écoute (celle qui le joue déjà, sinon une libre) ; appelée par le clavier de View de Polyend (0x6010931c) après avoir mis la note sur le pas modèle ; tracé au virtuel, probe_keys.py */
 fw_preview_off         = 0x60108f9d; /* (AvrekStudio, 29/11) (séquenceur, pas, note) : relâche la voix de pré-écoute qui joue ce pas (relâchement d'une touche, 0x6010928c) */
+/* (AvrekStudio, 30/11/2026) voix du modèle DIRT, vtable 0x6008c830 (chaîne « DIRT » 0x60142934, code 0x601417f4..
+ * 0x60143349 ; objets vus au virtuel avec Synth 2 = DIRT). Cases remplacées par chip.c (CHIP à la place de DIRT). */
+fw_dirt_event          = 0x60141961; /* case 2 : événement (objet, contexte, octets [type, canal, note, vélocité]) ; 4 note, 5 fin */
+fw_dirt_param          = 0x601418c9; /* case 3 : réglage du patch (objet, id, pointeur sur la valeur flottante) */
+fw_dirt_render         = 0x60141889; /* case 4 : rendu (objet, contexte, entrée r2 r3 pile0, sortie G pile+4, D pile+8 ; 128 flottants) */
+fw_dirt_active         = 0x60141801; /* case 6 : voix active ? (octet +0x140) */
