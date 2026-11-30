@@ -75,8 +75,16 @@ def main():
                     k = (pc, addr & ~3, 'W' if kind == UC_MEM_WRITE else 'R')
                     periph[k] = periph.get(k, 0) + 1
             from unicorn import UC_MEM_WRITE
-            for lo, hi in ((0x40000000, 0x5FFFFFFF), (0xE0000000, 0xE00FFFFF)):
-                vp.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, acc, begin=lo, end=hi)
+            if os.environ.get('LXR_PERIPH') == '2':       # qui d'autre que l'invité lit / écrit la zone de 8 Mo ?
+                def acc2(mu, kind, addr, size, value, _):
+                    pc = mu.reg_read(__import__('unicorn').arm_const.UC_ARM_REG_PC)
+                    if not (0x81800000 <= pc < 0x82000000):
+                        k = (pc, addr & ~0xFFF, 'W' if kind == UC_MEM_WRITE else 'R')
+                        periph[k] = periph.get(k, 0) + 1
+                vp.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, acc2, begin=0x81800000, end=0x81FFFFFF)
+            else:
+                for lo, hi in ((0x40000000, 0x5FFFFFFF), (0xE0000000, 0xE00FFFFF)):
+                    vp.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, acc, begin=lo, end=hi)
         st, m = 0, 0
         for _ in range(60):
             st = vp.r32(CFW_RAM)
@@ -103,7 +111,7 @@ def main():
 
         def diag():
             print('DIAG', {k: g(k) for k in ('co_state', 'n_yield', 'y_slice', 'y_idle', 'n_audio', 'rounds', 'under', 'n_tim14',
-                                             'card_saves', 'card_pending', 'seg_loaded', 'ring_target', 'under_w', 'w_ms_max', 'res_min') if k in S})
+                                             'card_saves', 'card_pending', 'seg_loaded', 'ring_target', 'under_w', 'w_ms_max', 'res_min', 'd_slice_all', 'd_slice_all_ms', 'd_tick_all') if k in S})
 
         def lcd():
             a = bytes(vp.mu.mem_read(S['lcd_ddram'], 128))
@@ -123,7 +131,7 @@ def main():
             elf = os.path.join(ROOT, 'guest', 'lxr02', 'build', 'lxr02.elf')
             pcs = sorted({k[0] for k in periph})
             a2l = subprocess.run(['arm-none-eabi-addr2line', '-f', '-s', '-e', elf] + ['%x' % p for p in pcs], capture_output=True, text=True).stdout.split('\n')
-            fn = {p: a2l[2 * i] + ' ' + a2l[2 * i + 1] for i, p in enumerate(pcs)}
+            fn = {p: ('%08x ' % p) + a2l[2 * i] + ' ' + a2l[2 * i + 1] for i, p in enumerate(pcs)}
             by = collections.defaultdict(int)
             for (pc, a, k), n in periph.items():
                 by[(fn[pc], a, k)] += n

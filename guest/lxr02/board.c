@@ -372,7 +372,7 @@ uint32_t lxr_board_rng(void)
 #define CARD_FILE "card.img"
 #define SEG_BYTES 32768u
 #define NSEG (CARD_BYTES / SEG_BYTES)
-static uint8_t card[CARD_BYTES] __attribute__((aligned(4)));
+static uint8_t card[CARD_BYTES] __attribute__((aligned(32), section(".lxrcard")));   /* en haut de la zone : lxr02.ld */
 static uint32_t card_blocks, card_id;
 static uint32_t seg_dirty[(NSEG + 31u) / 32u];
 static volatile uint32_t card_wr_ms, card_saves, card_pending, under_w, w_ms_max;
@@ -1190,6 +1190,7 @@ static void event(unsigned int kind, unsigned int a, unsigned int b)
  * que la réserve de son (23 ms) : craquements et tempo instable (constaté le 30/11 avec le diagnostic toujours actif).
  * Cause trouvée grâce à lui : voir card_load_step. (d_on : déclaré en haut, lu par init) */
 static uint32_t d_ticks, d_draws, d_slice_max, d_tick_max, d_gap_max, d_end_cyc, d_ms, d_writes, d_under0;
+static uint32_t d_slice_all, d_slice_all_ms, d_tick_all;   /* maxima depuis le lancement (pas remis à zéro) */
 static char d_buf[512];
 static int d_put(int n, const char *k, uint32_t v)
 {
@@ -1215,6 +1216,9 @@ static void diag_out(uint32_t t)
     n = d_put(n, "tick_max_us=", d_tick_max / (PP_HZ / 1000000u));
     n = d_put(n, "hors_tick_max_us=", d_gap_max / (PP_HZ / 1000000u));
     n = d_put(n, "dessins_2s=", d_draws);
+    n = d_put(n, "tranche_max_depuis_lancement_us=", d_slice_all / (PP_HZ / 1000000u));
+    n = d_put(n, "tranche_max_a_ms=", d_slice_all_ms);
+    n = d_put(n, "tick_max_depuis_lancement_us=", d_tick_all / (PP_HZ / 1000000u));
     n = d_put(n, "co_state=", (uint32_t)co_state);
     n = d_put(n, "rendues_tranche=", y_slice);
     n = d_put(n, "rendues_attente=", y_idle);
@@ -1263,6 +1267,8 @@ static void tick(void)
         c1 = CYCCNT - slice_t0;
         if (c1 > d_slice_max)
             d_slice_max = c1;
+        if (c1 > d_slice_all)
+            d_slice_all = c1, d_slice_all_ms = host->millis();
     }
     t = host->millis();
     if (t - led_ms >= 20u) {
@@ -1287,6 +1293,8 @@ static void tick(void)
     d_end_cyc = CYCCNT;
     if (d_end_cyc - c0 > d_tick_max)
         d_tick_max = d_end_cyc - c0;
+    if (d_end_cyc - c0 > d_tick_all)
+        d_tick_all = d_end_cyc - c0;
 }
 
 #ifndef LXR_NAME

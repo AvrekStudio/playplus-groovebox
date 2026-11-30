@@ -25,6 +25,9 @@ SECTIONS
     .bss (NOLOAD) : ALIGN(8) {
         *(.bss .bss.* COMMON)
         *(.dtcmz .dtcmz.*)
+        . = ALIGN(32);
+        *(.lxrcard)          /* (30/11) la carte de 6 Mo tout en haut : pile du firmware, tas, FX_BUFFER en dessous,
+                                aux mêmes adresses qu'avec une carte de 2 Mo (la seule disposition vue marcher) */
     } > SDRAM
     . = ALIGN(8);
     __pgi_bss_end = .;
