@@ -1384,4 +1384,8 @@ Retours du propriétaire après essai des 9 firmwares :
   navigateur (B8, le même bouton que le transport) ne produit aucun son, donc rien à mesurer : à étudier autrement.
   Vu au passage : Polyend a déjà un réglage « Knob Preview » (knobPreviewMode) dans ses Settings, qui touche peut-être
   au même comportement que notre réglage. Tous les tests own verts (8).
-
+- **30/11, matin : étude LXR** (`docs/analyses/lxr.md`, rien de codé). La LXR-02 (Erica Synths, STM32F765
+  Cortex-M7 216 MHz, un seul processeur) est GPL-3.0 depuis octobre 2026. Deux firmwares FM-1 en sont des portages :
+  **Elixir** (dmajka, sur Felucca, avec émulateur web `web/emu/elixir_web.c` : même chemin que Skiff / Melodee /
+  CoralFlower / Hortator) et CLATTER Pocket (SDK fm1_open). `lxr02-recomp` montre le firmware d'Erica non modifié
+  au-dessus d'une carte virtuelle sur Cortex-M7. Recommandation : Elixir en invité d'abord ; la LXR-02 native plus tard.
