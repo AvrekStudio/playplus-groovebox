@@ -58,6 +58,10 @@ def main():
         sd_put(img, '/Guests/%s.pgi' % NAME, open(pgi, 'rb').read())
         subprocess.run(['mmd', '-i', img, '::/Guests/' + NAME], env=env, capture_output=True)
         sd_put(img, '/Guests/%s/card.img' % NAME, open(card, 'rb').read())
+        import json
+        mp = json.load(open(os.path.join(ROOT, 'docs', 'correspondance', 'lxr02.json')))
+        mp['pad_colors'] = [{'pad': 0, 'on': '#00ff00', 'on_level': 100, 'off': '#0000ff', 'off_level': 50}]
+        sd_put(img, '/Guests/%s/map.json' % NAME, json.dumps(mp).encode())
         s = open_device(sys.argv[1])
         vp = s.vp
         hle.enable_audio(vp)
@@ -105,6 +109,12 @@ def main():
         check('le son est calculé (tours de DMA simulés)', g('rounds') > 100, str(g('rounds')))
         check('image de l’invité envoyée', r('bitmap') == 1)
         s.vp.eve.screenshot(os.path.join(d, 'own_lxr02_1_boot.png'), 2)
+        check('map.json lu (bande MAP « SD »)', bytes(vp.mu.mem_read(S['map_state'], 3)) == b'SD\0',
+              bytes(vp.mu.mem_read(S['map_state'], 3)))
+        c0 = vp.r32(S['pad_last'])
+        check('outil Peindre : pas 1 éteint = bleu à 50 % (0x00007F)', c0 == 0x00007F, '%06x' % c0)
+        c5 = vp.r32(S['pad_last'] + 4 * 4)
+        check('pad non peint (pas 5) : couleur par défaut, rouge-orangé faible', c5 == 0x140300, '%06x' % c5)
         t0 = lcd()
         s.turn(3, after_ms=800)
         t1 = lcd()
@@ -120,6 +130,11 @@ def main():
             peak = max(peak, out_peak(vp))
             led33 |= (vp.mu.mem_read(S['leds'] + 4, 1)[0] >> 1) & 1
         check('PLAY (B7) : LED START_STOP allumée', led33 == 1, bytes(vp.mu.mem_read(S['leds'], 5)).hex())
+        on0 = 0
+        for _ in range(20):                               # pas 1 posé : allumé (vert), sauf quand la tête de lecture passe
+            s.run_ms(20)
+            on0 |= vp.r32(S['pad_last']) == 0x00FF00
+        check('outil Peindre : pas 1 posé = vert à 100 %', on0, '%06x' % vp.r32(S['pad_last']))
         check('PLAY : la séquence fait du son', peak > 300, str(peak))
         s.vp.eve.screenshot(os.path.join(d, 'own_lxr02_3_play.png'), 2)
         t0 = lcd()
