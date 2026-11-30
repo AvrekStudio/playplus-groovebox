@@ -38,3 +38,15 @@ personnel, ne pas les distribuer.
 - Mise sous tension : reprendre aussi ce que fait le main.c du firmware avant l'écran (thème : `settings_init` /
   `palette_set`), sinon l'interface est noire sur noir (Jangada, 27/11).
 - Pads « encodeur +/- » tenus : crans répétés (`sdk/autorep.h`, inclus par les deux moitiés communes).
+
+## ChoralRoot (30/11, Avrek OS 0.10.0)
+
+- Quixotic7/ChoralRootFM1 (`66ea841`, ChoralRoot 0.46). Son émulateur web a été retiré (commit 66ea841) : on compile
+  la moitié « firmware » de son émulateur Mac (`tools/emu/emu_fw.c`, crochets `emu_hooks.h`) ; `choralroot/plat_choralroot.c`
+  refait la petite couche d'entrées / LED / flash qu'avait l'émulateur web, puis `sdk/webapi_pgi.h` en mode son sous
+  interruption (comme CoralFlower, qui en descend ; mêmes en-têtes `coralflower/shim`). 8 Mo, flash gardée sur la
+  carte (`/Guests/CHORALROOT/flashNN.bin`). `guest/felucca_build.py choralroot` ; test :
+  `FEL=choralroot FEL_SOUND_PAD=7,4 scripts/test.sh vdev_own_felucca` (11/11 ; le pad 7,0 = F3 = l'extension 6,
+  muette seule). Pas encore sur la machine (charge processeur : à surveiller, le virtuel montrait CALC jusqu'à 88 %
+  pendant l'écran de démarrage).
+- Captures pour la page de câblage : `choralroot/captures/` (l'émulateur compilé pour Linux, 122 écrans par scénario).
