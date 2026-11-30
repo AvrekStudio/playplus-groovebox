@@ -5,8 +5,4 @@ vdev_own_tonic
 vdev_own_felucca
 vdev_own_banc
 vdev_own_maj
-vdev_own_view
-vdev_own_keys
-vdev_own_chroma
-vdev_own_pool
-vdev_own_samples
+vdev_own_touch

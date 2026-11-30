@@ -215,7 +215,7 @@ static void zero(void *p, u32 n);
  * fait le chargement (accès carte) hors de la table de listener. */
 static u32 menu_count(const struct own_menu *m)
 {
-    return m->page == 0 ? m->n + 3 : m->page == 1 ? m->nf + 1 : 2;
+    return m->page == 0 ? m->n + 4 : m->page == 1 ? m->nf + 1 : 2;   /* (0.9.0) + « Toucher potards » */
 }
 
 static void menu_choose(struct own *s, u32 i)
@@ -271,6 +271,7 @@ static void menu_open(struct own *s)
     zero(m, sizeof(struct own_menu));
     og_scan(m);
     menu_cursor(s, m);
+    s->opt_touch_off = (u8)og_cfg();    /* (0.9.0) les réglages Avrek OS de la carte */
     s->menu = (u32)m;
     s->dirty = 1;
     s->led_dirty = 1;
@@ -296,8 +297,10 @@ static void menu_leds(struct own *s)
                 r = 30, g = 30, b = 30;         /* boucle de test : gris */
             else if (i == m->n + 1)
                 r = 160, g = 50, b = 0;         /* Play+ d'origine : orange */
-            else
+            else if (i == m->n + 2)
                 r = 160, g = 0, b = 80;         /* mise à jour : magenta */
+            else
+                s->opt_touch_off ? (r = 30, g = 30, b = 30) : (r = 0, g = 120, b = 40);   /* toucher : vert actif, gris coupé */
             if (i == m->cur)
                 r = g = b = 255;                /* curseur : blanc */
         }
@@ -414,35 +417,30 @@ static void ev_encoder(void *l, u32 a, u32 b, u32 c)
 typedef void (*ev_fn)(void *, u32, u32, u32);
 static const ev_fn own_listener_vt[5] = {ev_pad, ev_button, ev_knob, ev_touch, ev_encoder};
 
-/* ---- LED ---------------------------------------------------------------------------------------- */
-
-/* (0.8.0) la région ext (chroma, la pool : ext.c, piste.c, pool.c) est là et intacte : signature, longueur, somme
- * des mots après l'en-tête (écrites par le build). Vérifié une fois (s->ext), avant tout appel dans la région. */
-int ext_ok(struct own *s)
+/* (0.9.0) sous le Play+ d'origine : sa table (0x6007b27c) sauf le toucher des potards [3], coupable au menu Avrek OS
+ * (« Toucher potards », /avrek.txt ; demandé par le propriétaire le 30/11). Coupé : on ne le passe pas,
+ * tourner un potard marche toujours. */
+extern void fw_in_pad(void *, u32, u32, u32);
+extern void fw_in_button(void *, u32, u32, u32);
+extern void fw_in_knob(void *, u32, u32, u32);
+extern void fw_in_track(void *, u32, u32, u32);
+extern void fw_in_encoder(void *, u32, u32, u32);
+static void stock_touch(void *l, u32 a, u32 b, u32 c)
 {
-    if (!s)
-        return 0;
-    if (!s->ext) {
-        const u32 *w = (const u32 *)CFW_EXT_BASE;
-        u32 n = w[1] / 4, sum = 0, i;
-        s->ext = 2;
-        if (w[0] == CFW_EXT_MAGIC && n >= 3 && n <= CFW_EXT_MAX / 4) {
-            for (i = 3; i < n; i++)
-                sum += w[i];
-            if (sum == w[2])
-                s->ext = 1;
-        }
-    }
-    return s->ext == 1;
+    struct own *s = own();
+    if (s && s->opt_touch_off)
+        return;
+    fw_in_track(l, a, b, c);
 }
+const ev_fn stock_vt[5] = {fw_in_pad, fw_in_button, fw_in_knob, stock_touch, fw_in_encoder};
+
+/* ---- LED ---------------------------------------------------------------------------------------- */
 
 void cfw_own_led_set(void *mgr, u32 i, const u8 *c, const u8 *c2, u32 mode)
 {
     struct own *s = own();
     if (s && s->active)
         return;                                         /* les pads sont à nous */
-    if (ext_ok(s) && piste_owns(i))
-        return;                                         /* (0.7.0) chroma les tient */
     fw_pad_led_set(mgr, i, c, c2, mode);
 }
 
@@ -450,8 +448,6 @@ void cfw_own_led_blink(void *led, u32 i, u32 r, u32 g, u32 b)
 {
     struct own *s = own();
     if (s && s->active)
-        return;
-    if (ext_ok(s) && piste_owns(i))
         return;
     fw_led_encode(led, i, r, g, b);
 }
@@ -623,7 +619,6 @@ static void draw_menu(struct own *s)
     put(DL_VFORMAT_1PX);
     text(8, 4, FONT_LARGE, C_ACC, "AVREK OS");
     text(150, 10, FONT_SMALL, C_DIM, m->page == 1 ? "Mise a jour" : m->page == 2 ? "Confirmer" : CFW_VERSION_STRING);
-    text(150, 22, FONT_SMALL, C_DIM, ext_ok(own()) ? "ext ok" : "ext absente");   /* (0.8.0) la région ext, vue au menu */
     put(DL_BEGIN_RECTS);
     put(DL_RGB(C_LIT));
     rect(4, 37 + (int)(m->cur - top) * 18, 315, 54 + (int)(m->cur - top) * 18);   /* le texte est dessiné ~3 px sous son y */
@@ -642,7 +637,8 @@ static void draw_menu(struct own *s)
             nm = buf;
         } else
             nm = i == m->n ? "Boucle de test" : i == m->n + 1 ? (s->trashed ? "Play+ d'origine (redemarre)" : "Play+ d'origine")
-                                                              : "Mise a jour du firmware";
+               : i == m->n + 2 ? "Mise a jour du firmware"
+               : s->opt_touch_off ? "Toucher potards : coupe" : "Toucher potards : actif";
         text(12, 34 + (int)(i - top) * 18, FONT_SMALL, color, nm);
     }
     if (top)
@@ -723,13 +719,6 @@ static void stock_loop(void)
     u32 t_blink = fw_millis + 500, t_task = fw_millis + 5000, led = 0;
     for (;;) {
         void *app;
-        struct own *s = own();
-        if (s) {
-            if (ext_ok(s)) {            /* (0.8.0) dans la région ext */
-                piste_tick(s);          /* (0.7.0) chroma */
-                pool_tick(s);           /* (0.7.8) la pool : dossiers par défaut, Load Wav */
-            }
-        }
         fw_bg_services();
         fw_hw_update(fw_hw);
         fw_bg_service2(fw_bg_service2_obj);
@@ -755,8 +744,9 @@ static void give_back(struct own *s)
     fw_audio_render_cb = s->orig_render;
     *(const void *volatile *)fw_input_listener = s->orig_vt;
     s->active = 0;
-    if (ext_ok(s))
-        piste_install(s);               /* (0.7.0) chroma devant les contrôles de Polyend (région ext, 0.8.0) */
+    /* (0.9.0) retour au 1.3 d'origine (30/11 : chroma, la pool et la région ext débranchés, code gardé : piste.c,
+     * pool.c, ext.c). Seul ajout devant les contrôles de Polyend : le toucher des potards, coupable au menu. */
+    *(const void *volatile *)fw_input_listener = stock_vt;
     s->redraw = 1;
     stock_loop();
 }
@@ -891,7 +881,10 @@ void cfw_own_main(void *unused)
                     s->msg = 0;
                 } else if (i == m->n + 1)   /* Play+ d'origine : à chaud, ou par redémarrage (to_stock) */
                     to_stock(s);
-                else {                  /* (0.6.3) mise à jour : les .ppf de /Firmware */
+                else if (i == m->n + 3) {   /* (0.9.0) toucher des potards : actif / coupé, gardé sur la carte */
+                    s->opt_touch_off ^= 1;
+                    og_cfg_set(s->opt_touch_off);
+                } else {                /* (0.6.3) mise à jour : les .ppf de /Firmware */
                     og_fw_scan(m);
                     m->page = 1;
                     m->cur = 0;

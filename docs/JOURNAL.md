@@ -1373,4 +1373,15 @@ Retours du propriétaire après essai des 9 firmwares :
   LED) ; sinon le Play+ d'origine tourne sans chroma ni pool. Le menu Avrek OS affiche « ext ok » / « ext absente »
   sous la version : **à vérifier sur la machine**. La vérification croisée ld.lld est sautée avec une région ext (le
   vérificateur principal reste). Tous les tests own verts.
+- **30/11, matin (0.9.0) : retour au 1.3 d'origine.** Le propriétaire arrête le chantier Play+ (« beaucoup de choses
+  sont buguées, la machine est inutilisable, je n'ai pas le temps ») : on garde le menu Avrek OS et l'hébergement des
+  firmwares du FM-1 ; côté Play+, retour au 1.3 de Polyend plus deux ajouts. Chroma, la pool à dossiers, le sample par
+  défaut et la région ext sont **débranchés, pas supprimés** (`piste.c`, `pool.c`, `ext.c` restent dans le dépôt,
+  hors build ; leurs tests `vdev_own_view/keys/chroma/pool/samples` hors de `tests.txt`). Ajout 1 : réglage
+  « Toucher potards : actif / coupe » en dernière entrée du menu Avrek OS, gardé dans `/avrek.txt` (racine : /Guests
+  peut manquer) ; sous le Play+ d'origine, notre table `stock_vt` = celle de Polyend sauf le toucher (`stock_touch`).
+  Test `vdev_own_touch` 5/5. Ajout 2 (volume de pré-écoute du navigateur) : **pas encore fait** ; au virtuel, le Play du
+  navigateur (B8, le même bouton que le transport) ne produit aucun son, donc rien à mesurer : à étudier autrement.
+  Vu au passage : Polyend a déjà un réglage « Knob Preview » (knobPreviewMode) dans ses Settings, qui touche peut-être
+  au même comportement que notre réglage. Tous les tests own verts (8).
 

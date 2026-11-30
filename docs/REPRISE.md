@@ -63,6 +63,7 @@
 | Avrek OS 0.7.8 (pool : 19 dossiers par type, Load Wav sur le dernier dossier) | `feat/pool-vue` | à confirmer sur la machine |
 | Avrek OS 0.7.9 (sample par défaut par piste ; page mutes retirée) | `feat/sample-piste` | à confirmer sur la machine |
 | Avrek OS 0.8.0 (région ext : chroma et pool après la fin de l'image ; « ext ok » au menu) | `feat/region-ext` | à confirmer sur la machine (« ext ok ») |
+| Avrek OS 0.9.0 (**retour au 1.3 d'origine** + réglage « Toucher potards » ; chroma, pool, ext débranchés) | `feat/retour-1.3` | à confirmer sur la machine |
 
 ## Le fork de LOOM (fusion) — GELÉ depuis le 28/11
 

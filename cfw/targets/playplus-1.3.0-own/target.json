@@ -78,19 +78,7 @@
         "cfw_own_display",
         "cfw_own_led_set",
         "cfw_own_led_blink"
-      ],
-      "ext": {
-        "what": "région ext d'Avrek OS (0.8.0) : chroma et la pool, après la fin de l'image ; en-tête vérifié par own.c (ext_ok) avant tout appel",
-        "at": "0x60190b00",
-        "limit": "0x601a0b00",
-        "after": "0x60190a64",
-        "magic": "0x58574643",
-        "sources": [
-          "../../src/ext.c",
-          "../../src/piste.c",
-          "../../src/pool.c"
-        ]
-      }
+      ]
     }
   ]
 }
