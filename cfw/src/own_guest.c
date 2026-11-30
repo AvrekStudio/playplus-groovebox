@@ -886,6 +886,32 @@ int og_last(char *out, u32 max)
     return n;
 }
 
+/* (0.9.0) les réglages Avrek OS : /avrek.txt (racine de la carte : /Guests peut manquer), un caractère par réglage ; « 1 » en 1re position = toucher
+ * des potards coupé sous le Play+ d'origine. Fichier absent : réglages par défaut (toucher actif). */
+#define CFG_TXT "/avrek.txt"
+int og_cfg(void)
+{
+    u8 f[FILE_OBJ] __attribute__((aligned(4)));
+    char c[4];
+    int n;
+    zero(f, FILE_OBJ);
+    if (!fw_file_open(f, CFG_TXT, FA_READ))
+        return 0;
+    n = fw_file_read(f, c, 1);
+    fw_file_close(f);
+    return n == 1 && c[0] == '1';
+}
+
+void og_cfg_set(int v)
+{
+    u8 f[FILE_OBJ] __attribute__((aligned(4)));
+    zero(f, FILE_OBJ);
+    if (!fw_file_open(f, CFG_TXT, FA_WRITE_NEW))
+        return;
+    fw_file_write(f, v ? "1" : "0", 1);
+    fw_file_close(f);
+}
+
 void og_last_set(const char *name)
 {
     u8 f[FILE_OBJ] __attribute__((aligned(4)));

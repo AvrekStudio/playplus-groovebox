@@ -72,8 +72,9 @@ def main():
 
     n = vp.r32(m)
     vp.eve.cmd_log.clear()
-    s.turn(5, after_ms=400)                    # curseur en bas : la dernière entrée
-    check('menu : « Mise a jour du firmware » en dernier', cur() == n + 2 and 'Mise a jour du firmware' in texts(vp),
+    s.turn(5, after_ms=400)                    # curseur en bas, puis une remontée (0.9.0 : « Toucher potards » en dernier)
+    s.turn(-1, after_ms=400)
+    check('menu : « Mise a jour du firmware » avant les réglages', cur() == n + 2 and 'Mise a jour du firmware' in texts(vp),
           f'n={n} cur={cur()} {sorted(set(texts(vp)))[:12]}')
     click()
     shots = os.path.join(work_dir(), 'shots')
