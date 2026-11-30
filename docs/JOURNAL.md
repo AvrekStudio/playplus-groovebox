@@ -1500,3 +1500,16 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   23 ms ; le tempo de la LXR suit le son calculé). Diagnostic maintenant seulement avec `diag.on`.
 - Leçon pour tous les invités : ne jamais bloquer la boucle d'Avrek OS plus que quelques dizaines de ms (init compris).
 - `vdev_own_lxr02` 18/18 (attente de la fin du chargement).
+
+### 30/11/2026 (18 h) — LXR-02 : écran noir, deuxième cause (disposition en mémoire), réglé sur la machine
+
+- Après le chargement par bouts : écran OK avec la carte de 2 Mo, noir avec 6 Mo (sauf une fois, avec le diagnostic
+  qui décalait la disposition). Différence : avec 6 Mo, la pile du firmware (fw_stack, 96 Ko), le tas de newlib et
+  FX_BUFFER se retrouvaient vers 0x81EB0000-0x81EF0000. Les interruptions d'Avrek OS / de Polyend tournent sur cette
+  pile pendant que la LXR a la main (vu au virtuel : `LXR_PERIPH=2` dans `vdev_own_lxr02` relève qui d'autre que
+  l'invité touche la zone ; seules ces trames d'interruption, la copie de l'image et les lectures de fichiers).
+  Pourquoi ces adresses gênent la machine : pas établi (le virtuel ne le montre pas).
+- Correction : `card` dans la section `.lxrcard`, placée en dernier par `lxr02.ld` ; pile, tas, FX_BUFFER, fb
+  retrouvent les adresses basses de la version 2 Mo. Confirmé sur la machine : « ça marche super bien ».
+- Règle pour les invités de la zone de 8 Mo : garder pile, tas et tampons dans le bas de la zone, les gros tableaux
+  de données (carte...) en haut. `diag.txt` note aussi les maxima depuis le lancement (tranche, tick).
