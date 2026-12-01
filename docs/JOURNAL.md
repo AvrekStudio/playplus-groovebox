@@ -1620,3 +1620,7 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   PO12 à l'arrêt ne change plus rien, donc rien ne repart. PO12 renvoie maintenant toute l'image chaque seconde
   (bit bas invisible sur la dernière colonne). À confirmer ; si c'est ça, corriger dans l'hôte (renvoyer tout
   après le chargement).
+- (19 h) Renvoi chaque seconde : toujours noir. Avec les valeurs de debug visibles : rien non plus (ni bandes) ; LOOM et
+  LXR s'affichent avec le même firmware ; Shift + clic depuis PO12 a planté la machine. Donc l'écran entier décroche
+  avec PO12 (comme la LXR du 30/11 : boucle bloquée au départ ?). diag.txt mesure maintenant t_init, t_first (1er
+  tick : fichiers), t_max, t_draw_max.
