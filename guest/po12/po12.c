@@ -999,7 +999,14 @@ static void draw(u32 now)
     const u16 BEIGE = RGB(245, 245, 220), GHOST = RGB(210, 210, 200), INK = RGB(24, 24, 22);
     int y0, i, x, y;
     static u8 prev[NSEG + 2], first = 1;
+    static u32 full_ms, nonce;
     lcd_state(now);
+    /* (01/12 soir) diag.txt de la machine : image envoyée (h_bitmap 1, h_pend 0), écran noir quand même. L'image est
+     * envoyée une fois puis ne change plus à l'arrêt : si la RAM de l'écran est effacée ensuite (au départ de
+     * l'invité ?), elle ne repart jamais. LOOM / LXR animent sans cesse, d'où pas de souci chez eux. Ici : chaque
+     * seconde, le bit bas du bleu de la dernière colonne bascule sur toutes les rangées (invisible) : l'hôte voit
+     * toutes les rangées changées et renvoie toute l'image. */
+    if (now - full_ms >= 1000u) { full_ms = now; nonce ^= 1u; first = 1; }
     /* (01/12) l'image ne dépend que de seg_on : rien de changé, rien à dessiner ni à envoyer (sur la machine,
      * un envoi d'image permanent occupait l'écran, voir own_guest.c og_flush 0.10.3) */
     for (i = 0; i < NSEG + 2 && prev[i] == seg_on[i]; i++) ;
@@ -1031,6 +1038,8 @@ static void draw(u32 now)
                 }
         }
     }
+    if (nonce)
+        for (y = 0; y < 240; y++) fb[y * 240 + 239] ^= 1u;
     host->screen(fb, 0, 240, 0);
 }
 

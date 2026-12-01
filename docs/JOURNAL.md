@@ -1615,3 +1615,8 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   Données en plus : `/Guests/PO12/po12x.bin`. Page de câblage : rôles PO-12 mis à jour.
 - `vdev_own_po12` 27/27 (état lu dans la mémoire de l'invité par les symboles de po12.elf), `vdev_own_loom` 58/58,
   `vdev_own_debug` 7/7.
+- (soir, 2e diag) h_bitmap 1, h_pend 0, h_dma_off 1 (envoi bloquant), h_frames 1777, fb beige (px0 63419) : l'image
+  est envoyée et affichée, écran noir quand même. Hypothèse : la RAM de l'écran est effacée après le 1er envoi et
+  PO12 à l'arrêt ne change plus rien, donc rien ne repart. PO12 renvoie maintenant toute l'image chaque seconde
+  (bit bas invisible sur la dernière colonne). À confirmer ; si c'est ça, corriger dans l'hôte (renvoyer tout
+  après le chargement).
