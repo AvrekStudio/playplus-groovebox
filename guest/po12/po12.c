@@ -3,14 +3,9 @@
  * (src/hooks : usePattern, useSelectedPattern, useCurrentBeat, useBPM ; src/components/PocketOperator) ; aucun code du
  * site n'est repris (TypeScript / React). Les 16 sons : public/samples/1..16.wav du dépôt, intégrés par build_po12.py.
  *
- * Ce qui vient du site : 16 sons, 16 patterns de 16 pas (un pas = une double croche), SOUND puis un numéro (le son),
- * PATTERN puis un numéro (le pattern ; en lecture, il part à la fin du tour), WRITE (les numéros posent / retirent le
- * son choisi sur leurs pas), PLAY, BPM 80 -> 120 -> 140 (hip-hop, disco, techno), les patterns en JSON (même format que
- * l'export du site : /Guests/PO12/patterns.json). Ajouté ici (inactif sur le site) : potard A = hauteur du son choisi,
- * B = sa durée ; tempo fin, swing, métronome ; les combinaisons (page de câblage) : PATTERN + WRITE efface le pattern,
- * SOUND + WRITE retire le son choisi du pattern, BPM + A / B tempo fin / swing, SOUND + A volume du son, ✱ + PLAY
- * sauve, ✱ + WRITE recharge, ✱ + PATTERN copie (puis un numéro : colle), ✱ + BPM métronome, ✱ + SOUND écoute les 16.
- * FX : rien (comme sur le site).
+ * Ce qui vient du site : 16 sons, 16 patterns de 16 pas, le LCD, les patterns en JSON (même format que l'export du site :
+ * /Guests/PO12/patterns.json). Le comportement des touches suit le guide de teenage engineering (voir « la logique du
+ * PO » plus bas) : effets, verrous, chaînes, copie, re-trig, volume ; ce que le JSON ne porte pas : po12x.bin.
  *
  * Câblage : /Guests/PO12/map.json (format de la page « Câblage firmware → Play+ », fm1-playplus-map/1), sinon celui du
  * propriétaire (docs/correspondance/po12.json, intégré). Un contrôle du PO peut être sur plusieurs du Play+. */
@@ -27,26 +22,42 @@ static const struct pgi_host *host;
 
 /* ---------------- les contrôles du PO-12 (ids de la page de câblage) ---------------- */
 enum { C_N1 = 0, C_SOUND = 16, C_PATTERN, C_BPM, C_SPECIAL, C_FX, C_PLAY, C_WRITE, C_KA, C_KB,
-       C_TEMPO, C_SWING, C_SVOL, C_CLRPAT, C_CLRSND, C_SAVE, C_LOAD, C_COPY, C_METRO, C_AUDIT, NCTL };
+       C_TEMPO, C_SWING, C_SVOL, C_COPY, C_CLRSND, C_SAVE, C_LOAD, C_CLRPAT, C_METRO, C_AUDIT, C_VOL, NCTL };
 static const char *const CTL_NAME[NCTL - 16] = {
     "PO_SOUND", "PO_PATTERN", "PO_BPM", "PO_SPECIAL", "PO_FX", "PO_PLAY", "PO_WRITE", "PO_KA", "PO_KB",
-    "C:PO_BPM+PO_KA", "C:PO_BPM+PO_KB", "C:PO_SOUND+PO_KA", "C:PO_PATTERN+PO_WRITE", "C:PO_SOUND+PO_WRITE",
+    /* (01/12, guide TE) BPM + A = swing, BPM + B = tempo ; WRITE + PATTERN puis un numéro = copie ;
+     * ✱ (funct) + PATTERN = efface le pattern */
+    "C:PO_BPM+PO_KB", "C:PO_BPM+PO_KA", "C:PO_SOUND+PO_KA", "C:PO_PATTERN+PO_WRITE", "C:PO_SOUND+PO_WRITE",
     "C:PO_SPECIAL+PO_PLAY", "C:PO_SPECIAL+PO_WRITE", "C:PO_SPECIAL+PO_PATTERN", "C:PO_SPECIAL+PO_BPM",
-    "C:PO_SPECIAL+PO_SOUND"};
+    "C:PO_SPECIAL+PO_SOUND", "PO_VOL"};
 #define NONE 0xFFu
 static u8 map_pad[2][160], map_btn[2][16], map_knob[2][16], map_enc[2];   /* [shift][...] -> contrôle */
 
 /* ---------------- état ---------------- */
 static u16 pat[16][16];               /* pat[p][pas] : bit s = le son s sur ce pas */
+static u8 lock_a[16][16][16], lock_b[16][16][16];   /* [p][pas][son] verrous de paramètre (WRITE tenu + A / B) ; 0xFF aucun.
+                                       * A : hauteur en quarts de demi-ton + 48 (0..96), B : durée en % (5..100) */
+static u8 fxs[16][16];                 /* [p][pas] effet enregistré 1..16, 0 aucun */
+static u16 rtg[16][16];                /* [p][pas] bit s : re-trig du son s sur ce pas (pas tenu + BPM) */
+static u8 chain[16], chain_tmp[16];
+static int chain_len = 1, chain_n;     /* chaîne de patterns (PATTERN tenu + plusieurs numéros) */
+static volatile int chain_pos;
 static volatile int cur_pat, queued = -1;
-static int sel_snd, mode, write_on, copy_src = -1, metro;   /* mode : 0, 1 SOUND, 2 PATTERN, 3 coller */
+static int sel_snd, mode, write_on, copy_src = -1, metro;   /* mode : 0, 3 coller (le numéro suivant reçoit copy_src) */
 static volatile int playing, step = -1;
 static int bpm = 80, swing;            /* swing 0..50 % */
+static int master = 70;                /* volume général 0..100 (potard 1 ; BPM + 1..16) */
 static float pitch[16], len[16], svol[16];
 static u8 held[NCTL], used[NCTL];      /* tenu (compte des contrôles du Play+), « déjà servi comme combinaison » */
+static u8 key_add[16];                 /* WRITE : le numéro a posé le son à l'appui (sinon il le retire au relâché) */
 static int shift_held, bpm_changed = 1;
+static volatile int fx_live;           /* effet joué en direct (FX + numéro tenus) 1..16, 0 aucun */
+static int fx_key = -1;
 static volatile float beat_f;            /* currentBeat du site : pas écoulés depuis PLAY (avec la fraction) */
-static volatile u32 n_audio, n_event;    /* (diagnostic) */
+static volatile float step_pos, step_len = 1.0f;   /* échantillons depuis le dernier pas, durée de ce pas */
+static volatile u16 skip_next;         /* sons enregistrés en direct sur le pas suivant (déjà joués) */
+static volatile u32 n_audio, n_event;
+static u32 n_draw;    /* (diagnostic) */
 static volatile int peak;
 static volatile u16 trig_mask;         /* sons partis depuis la dernière image (pour l'écran et les LED) */
 static volatile int trig_last = -1;
@@ -54,6 +65,8 @@ static int dirty_pat, dirty_cfg;
 static u32 dirty_ms;
 static int audit = -1;
 static u32 audit_ms;
+static int disp_v = -1;                /* nombre montré 2 s par le LCD (tempo, swing, volume) */
+static u32 disp_ms;
 
 static int str_eq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 
@@ -63,6 +76,10 @@ static struct voice vo[16];
 static float acc_pair;                 /* échantillons depuis le début de la paire de pas en cours */
 static int pair_half;                  /* 0 : prochain pas = pair (début de paire), 1 : impair */
 static float click_env, click_ph, click_inc;
+static u16 rt_mask;                    /* re-trig : sons à rejouer au milieu du pas */
+static float rt_at;
+static u32 rnd = 12345u;
+static u32 rand_(void) { rnd = rnd * 1664525u + 1013904223u; return rnd >> 8; }
 
 static float pow2(float x)             /* 2^x sans libm (|x| <= 2) */
 {
@@ -72,53 +89,145 @@ static float pow2(float x)             /* 2^x sans libm (|x| <= 2) */
     for (; i < 0; i++) r *= 0.5f;
     return r;
 }
-static void trig(int s)
+static float tri(float ph) { ph -= (float)(int)ph; return ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph; }   /* -1..1 */
+static void trig_pl(int s, float p, float l)
 {
     struct voice *v = &vo[s];
-    v->rate = pow2(pitch[s] / 12.0f);
-    v->lim = len[s] * (float)po_snd_len[s];
+    v->rate = pow2(p / 12.0f);
+    v->lim = l * (float)po_snd_len[s];
     v->gain = svol[s];
     v->pos = 0.0f;
     v->on = 1;
     trig_mask |= (u16)(1u << s);
     trig_last = s;
 }
+static void trig(int s) { trig_pl(s, pitch[s], len[s]); }
+static int fx_cur(void);
 static void do_step(void)
 {
     u16 m;
-    int s;
+    int s, st, fx;
     step = (step + 1) & 15;
-    if (step == 0 && queued >= 0) {      /* le pattern choisi part au début du tour (useSelectedPattern) */
-        cur_pat = queued;
-        queued = -1;
+    if (step == 0) {
+        if (queued >= 0) {               /* le pattern choisi part au début du tour */
+            cur_pat = queued;
+            queued = -1;
+        } else if (chain_len > 1) {      /* la chaîne : le pattern suivant, en boucle */
+            chain_pos = chain_pos + 1 >= chain_len ? 0 : chain_pos + 1;
+            cur_pat = chain[chain_pos];
+        }
     }
-    m = pat[cur_pat][step];
+    step_pos = 0.0f;
+    fx = fx_cur();
+    if ((write_on || held[C_WRITE]) && fx_live)      /* FX + numéro en écriture : l'effet est enregistré sur le pas */
+        fxs[cur_pat][step] = (u8)fx_live;
+    st = fx == 13 ? (int)(rand_() & 15u) : step;     /* 13 note shuffle : un pas au hasard du pattern */
+    m = pat[cur_pat][st] & (u16)~skip_next;
+    skip_next = 0;
     for (s = 0; s < 16; s++)
-        if (m >> s & 1u)
-            trig(s);
+        if (m >> s & 1u) {
+            u8 la = lock_a[cur_pat][st][s], lb = lock_b[cur_pat][st][s];
+            float p = la != 0xFF ? (float)la / 4.0f - 12.0f : pitch[s];
+            float l = lb != 0xFF ? (float)lb / 100.0f : len[s];
+            if (fx == 15) p += 7.0f * tri(beat_f / 32.0f);   /* 15 parameter LFO : la hauteur sur 2 mesures */
+            trig_pl(s, p, l);
+        }
+    rt_mask = rtg[cur_pat][st] & m;
+    rt_at = 0.0f;
     if (metro && (step & 3) == 0) {
         click_env = 0.5f;
         click_ph = 0.0f;
         click_inc = (step == 0 ? 2000.0f : 1000.0f) / 44100.0f;
     }
 }
+
+/* les 16 effets (FX), sur le mélange : 1 basse fréquence d'échantillonnage, 2 distorsion, 3 bit crush, 4 delay,
+ * 5 passe-bas, 6 passe-bas balayé, 7 passe-haut, 8 passe-haut balayé, 9 stutter 4 (4 par temps), 10 stutter 3,
+ * 11 repeat 8, 12 repeat 6, 13 note shuffle (do_step), 14 feedback, 15 parameter LFO (do_step), 16 vibrato. */
+#define RING 32768
+static short ring[RING];               /* le mélange sec, pour les stutter / repeat */
+static float dly[RING];                /* ligne de retard (4 delay, 14 feedback) */
+static u32 rw;
+static int fx_prev;
+static float lp1, lp2, hold_v, loop_n;
+static u32 loop_start, hold_n;
+static float vib_ph;
+static int fx_cur(void) { return fx_live ? fx_live : playing && step >= 0 ? fxs[cur_pat][step] : 0; }
+static float softclip(float x)
+{
+    float a = x < 0 ? -x : x, y;
+    if (a <= 24000.0f) return x;
+    y = 24000.0f + (a - 24000.0f) / (1.0f + (a - 24000.0f) / 8700.0f);
+    return x < 0 ? -y : y;
+}
+static float fx_run(int fx, float x, float spstep)
+{
+    float y = x;
+    ring[rw & (RING - 1)] = (short)(x > 32767.0f ? 32767.0f : x < -32767.0f ? -32767.0f : x);
+    if (fx != fx_prev) {                 /* un nouvel effet : départ propre */
+        fx_prev = fx;
+        lp1 = lp2 = 0.0f;
+        loop_n = 0.0f;
+        hold_n = 0;
+        if (fx >= 9 && fx <= 12) {
+            static const float PER_BEAT[4] = {4.0f, 3.0f, 8.0f, 6.0f};
+            float L = 4.0f * spstep / PER_BEAT[fx - 9];
+            loop_start = rw - (u32)L;
+        }
+    }
+    switch (fx) {
+    case 1: if (hold_n++ % 8u == 0) hold_v = x; y = hold_v; break;
+    case 2: y = softclip(x * 5.0f) * 0.7f; break;
+    case 3: y = (float)((int)x / 2048 * 2048); break;
+    case 4: case 14: {
+        u32 D = fx == 4 ? (u32)(3.0f * spstep) : (u32)(spstep / 2.0f);
+        float d, fb = fx == 4 ? 0.45f : 0.78f;
+        if (D >= RING) D = RING - 1;
+        d = dly[(rw - D) & (RING - 1)];
+        y = x + 0.6f * d;
+        dly[rw & (RING - 1)] = x + fb * d;
+        break; }
+    case 5: case 6: case 7: case 8: {
+        float c = fx == 5 ? 0.06f : fx == 7 ? 0.25f : 0.02f + 0.35f * (0.5f + 0.5f * tri(beat_f / 16.0f));
+        lp1 += (x - lp1) * c;
+        lp2 += (lp1 - lp2) * c;
+        y = fx <= 6 ? lp2 : x - lp2;
+        break; }
+    case 9: case 10: case 11: case 12: {
+        static const float PER_BEAT[4] = {4.0f, 3.0f, 8.0f, 6.0f};
+        float L = 4.0f * spstep / PER_BEAT[fx - 9];
+        y = (float)ring[(loop_start + (u32)loop_n) & (RING - 1)];
+        loop_n += 1.0f;
+        if (loop_n >= L) loop_n = 0.0f;
+        break; }
+    default: break;
+    }
+    if (fx != 4 && fx != 14)
+        dly[rw & (RING - 1)] = 0.0f;
+    rw++;
+    return y;
+}
 static void audio(short *l, short *r, unsigned int n)
 {
     unsigned int i;
-    int s;
+    int s, fx = fx_cur();
     float spstep = 44100.0f * 60.0f / ((float)bpm * 4.0f), off = spstep * (1.0f + (float)swing / 100.0f);
+    float g = (float)master / 100.0f * 0.55f, vib = 1.0f;
     n_audio++;
     for (i = 0; i < n; i++) {
         float x = 0.0f;
         if (playing) {
             if (pair_half == 0 && acc_pair <= 0.0f) {
                 do_step();
+                step_len = off;
                 pair_half = 1;
             } else if (pair_half == 1 && acc_pair >= off) {
                 do_step();
+                step_len = 2.0f * spstep - off;
                 pair_half = 2;
             }
             acc_pair += 1.0f;
+            step_pos += 1.0f;
             beat_f += 1.0f / spstep;
             if (pair_half == 2 && acc_pair >= 2.0f * spstep) {
                 acc_pair -= 2.0f * spstep;
@@ -126,11 +235,21 @@ static void audio(short *l, short *r, unsigned int n)
                 if (acc_pair > 0.0f)
                     acc_pair = 0.0f;
             }
+            if (rt_mask && (rt_at += 1.0f) >= step_len * 0.5f) {    /* re-trig : la 2e frappe au milieu du pas */
+                for (s = 0; s < 16; s++)
+                    if (rt_mask >> s & 1u) trig(s);
+                rt_mask = 0;
+            }
+        }
+        if (fx == 16) {                  /* 16 vibrato : environ 6 Hz, un quart de ton */
+            vib_ph += 6.0f / 44100.0f;
+            if (vib_ph >= 1.0f) vib_ph -= 1.0f;
+            vib = 1.0f + 0.03f * tri(vib_ph);
         }
         for (s = 0; s < 16; s++) {
             struct voice *v = &vo[s];
             int k;
-            float a, g;
+            float a, gv;
             if (!v->on)
                 continue;
             k = (int)v->pos;
@@ -140,11 +259,11 @@ static void audio(short *l, short *r, unsigned int n)
             }
             a = (float)po_snd[po_snd_off[s] + (u32)k];
             a += ((float)po_snd[po_snd_off[s] + (u32)k + 1u] - a) * (v->pos - (float)k);
-            g = v->gain;
+            gv = v->gain;
             if (v->lim - v->pos < 300.0f)  /* (fin coupée par B : un fondu de 300 échantillons) */
-                g *= (v->lim - v->pos) / 300.0f;
-            x += a * g;
-            v->pos += v->rate;
+                gv *= (v->lim - v->pos) / 300.0f;
+            x += a * gv;
+            v->pos += v->rate * vib;
         }
         if (click_env > 0.001f) {
             float p = click_ph * 2.0f - 1.0f;
@@ -154,10 +273,12 @@ static void audio(short *l, short *r, unsigned int n)
                 click_ph -= 1.0f;
             click_env *= 0.9985f;
         }
-        x *= 0.8f;
+        x = fx_run(fx, x, spstep);
+        x *= g;
         if (x > (float)peak) peak = (int)x;
-        if (x > 32000.0f) x = 32000.0f;
-        if (x < -32000.0f) x = -32000.0f;
+        x = softclip(x);                 /* (01/12 : crête 46713 mesurée sur la machine : ça saturait) */
+        if (x > 32767.0f) x = 32767.0f;
+        if (x < -32767.0f) x = -32767.0f;
         l[i] = r[i] = (short)x;
     }
 }
@@ -260,14 +381,15 @@ static void cfg_save(void)
         p = put_u(fbuf, p, (int)(len[s] * 100.0f + 0.5f)); fbuf[p++] = ' ';
         p = put_u(fbuf, p, (int)(svol[s] * 100.0f + 0.5f)); fbuf[p++] = '\n';
     }
+    p = put_u(fbuf, p, master); fbuf[p++] = '\n';      /* (01/12) le volume général, en dernier (anciens fichiers : 70) */
     host->file_write("po12.txt", fbuf, (u32)p);
 }
 static void cfg_load(void)
 {
-    int v[5 + 48], nv = 0, i, n = host->file_read("po12.txt", fbuf, sizeof fbuf - 1);
+    int v[5 + 48 + 1], nv = 0, i, n = host->file_read("po12.txt", fbuf, sizeof fbuf - 1);
     if (n <= 0)
         return;
-    for (i = 0; i < n && nv < 53;) {
+    for (i = 0; i < n && nv < 54;) {
         int neg = 0, x = 0, any = 0;
         while (i < n && !(fbuf[i] == '-' || (fbuf[i] >= '0' && fbuf[i] <= '9')))
             i++;
@@ -283,12 +405,48 @@ static void cfg_load(void)
     metro = v[2] & 1;
     sel_snd = v[3] & 15;
     cur_pat = v[4] & 15;
+    if (nv >= 54) master = v[53] < 0 ? 0 : v[53] > 100 ? 100 : v[53];
     for (i = 0; i < 16; i++) {
         float p = (float)v[5 + 3 * i] / 100.0f, d = (float)v[6 + 3 * i] / 100.0f, g = (float)v[7 + 3 * i] / 100.0f;
         pitch[i] = p < -12.0f ? -12.0f : p > 12.0f ? 12.0f : p;
         len[i] = d < 0.05f ? 0.05f : d > 1.0f ? 1.0f : d;
         svol[i] = g < 0.0f ? 0.0f : g > 1.5f ? 1.5f : g;
     }
+}
+/* (01/12) po12x.bin : ce que le JSON du site ne porte pas : verrous de paramètre, effets enregistrés, re-trig, chaîne */
+#define X_MAGIC 0x58323150u              /* « P12X » */
+#define X_SIZE (4 + 4096 + 4096 + 256 + 512 + 16 + 4)
+static void ext_save(void)
+{
+    u8 *o = (u8 *)fbuf;
+    u32 m = X_MAGIC, k = (u32)chain_len;
+    int i;
+    for (i = 0; i < 4; i++) o[i] = (u8)(m >> (8 * i));
+    for (i = 0; i < 4096; i++) o[4 + i] = (&lock_a[0][0][0])[i], o[4100 + i] = (&lock_b[0][0][0])[i];
+    for (i = 0; i < 256; i++) o[8196 + i] = (&fxs[0][0])[i];
+    for (i = 0; i < 256; i++) o[8452 + 2 * i] = (u8)(&rtg[0][0])[i], o[8453 + 2 * i] = (u8)((&rtg[0][0])[i] >> 8);
+    for (i = 0; i < 16; i++) o[8964 + i] = chain[i];
+    for (i = 0; i < 4; i++) o[8980 + i] = (u8)(k >> (8 * i));
+    host->file_write("po12x.bin", fbuf, X_SIZE);
+}
+static void ext_clear(void)
+{
+    int i;
+    for (i = 0; i < 4096; i++) (&lock_a[0][0][0])[i] = (&lock_b[0][0][0])[i] = 0xFF;
+    for (i = 0; i < 256; i++) (&fxs[0][0])[i] = 0, (&rtg[0][0])[i] = 0;
+    for (i = 0; i < 16; i++) chain[i] = 0;
+    chain_len = 1;
+}
+static void ext_load(void)
+{
+    const u8 *o = (const u8 *)fbuf;
+    int i, n = host->file_read("po12x.bin", fbuf, sizeof fbuf);
+    if (n != X_SIZE || (o[0] | o[1] << 8 | o[2] << 16 | (u32)o[3] << 24) != X_MAGIC) return;
+    for (i = 0; i < 4096; i++) (&lock_a[0][0][0])[i] = o[4 + i], (&lock_b[0][0][0])[i] = o[4100 + i];
+    for (i = 0; i < 256; i++) (&fxs[0][0])[i] = o[8196 + i] > 16 ? 0 : o[8196 + i];
+    for (i = 0; i < 256; i++) (&rtg[0][0])[i] = (u16)(o[8452 + 2 * i] | o[8453 + 2 * i] << 8);
+    for (i = 0; i < 16; i++) chain[i] = o[8964 + i] & 15;
+    chain_len = o[8980] < 1 || o[8980] > 16 ? 1 : o[8980];
 }
 /* câblage : chaque lien (« fm1 », « playplus », « shift ») d'un objet de « links » */
 static int ctl_of(const char *s, int n)
@@ -369,19 +527,37 @@ static void map_parse(const char *j, int n)
 static int strlen_(const char *s) { int n = 0; while (s[n]) n++; return n; }
 static void map_load(void)
 {
-    int n = host->file_read("map.json", fbuf, sizeof fbuf - 1);
+    int n = host->file_read("map.json", fbuf, sizeof fbuf - 1), i, has = 0;
     if (n > 0) {
         fbuf[n] = 0;
         map_parse(fbuf, n);
     } else
         map_parse(po_map_default, strlen_(po_map_default));
+    /* (01/12) le volume général sur le potard 1 (knob:0) si le câblage ne le met nulle part */
+    for (i = 0; i < 16; i++) has |= map_knob[0][i] == C_VOL || map_knob[1][i] == C_VOL;
+    if (!has && map_knob[0][0] == NONE) map_knob[0][0] = C_VOL;
 }
 
-/* ---------------- la logique du PO ---------------- */
+/* ---------------- la logique du PO ----------------
+ * D'après le guide de teenage engineering (teenage.engineering/guides/po-12) :
+ *   numéro seul : joue le son et le choisit (c'est lui que WRITE pose) ; SOUND + numéro : choisit sans jouer ;
+ *   WRITE (appui court) : mode écriture, les numéros posent / retirent le son choisi sur leurs pas ;
+ *   WRITE tenu en lecture + numéros : enregistrement en direct (pas quantifié au plus proche) ;
+ *   WRITE tenu + A / B : verrous de paramètre (en lecture, sur le pas en cours, pour le son choisi) ;
+ *   PATTERN + numéro : le pattern (en lecture : à la fin du tour) ; plusieurs numéros : une chaîne (16 au plus) ;
+ *   WRITE + PATTERN + numéro : copie le pattern en cours vers ce numéro ; ✱ (funct) + PATTERN : l'efface ;
+ *   BPM : 80 / 120 / 140 ; BPM + A : swing ; BPM + B : tempo 60..240 ; BPM + numéro : volume général 1..16 ;
+ *   un pas tenu + BPM : re-trig du son choisi sur ce pas ;
+ *   FX + numéro (tenus) : l'effet en direct ; en écriture il s'enregistre sur les pas ; FX seul : efface les effets ;
+ *   A / B : hauteur / durée du son choisi.
+ * Pas repris : horloge, alarme, pile, synchro (sans objet sur le Play+), multiplicateur de pas (combinaison illisible
+ * dans le guide). Ajouts à nous : SOUND + A volume du son, SOUND + WRITE retire le son choisi du pattern,
+ * ✱ + PLAY sauve, ✱ + WRITE recharge, ✱ + BPM métronome, ✱ + SOUND écoute les 16, potard 1 : volume général. */
 static u32 icon_ok_until, icon_fail_until;
 static void say(int ok) { u32 t = host->millis() + 1000u; if (ok) icon_ok_until = t; else icon_fail_until = t; }   /* (icônes réussite / échec du LCD) */
 static void touch_pat(void) { dirty_pat = 1; dirty_ms = host->millis(); }
 static void touch_cfg(void) { dirty_cfg = 1; dirty_ms = host->millis(); }
+static void show(int v) { disp_v = v; disp_ms = host->millis(); }
 static u32 q_until_set, q_t0_set;
 static int q_show_set = -2;
 static void choose_pattern(int p)
@@ -393,54 +569,106 @@ static void choose_pattern(int p)
     }
     touch_cfg();
 }
+static void clear_pattern(int p)
+{
+    int k, s;
+    for (k = 0; k < 16; k++) {
+        pat[p][k] = 0; fxs[p][k] = 0; rtg[p][k] = 0;
+        for (s = 0; s < 16; s++) lock_a[p][k][s] = lock_b[p][k][s] = 0xFF;
+    }
+}
+static void copy_pattern(int from, int to)
+{
+    int k, s;
+    if (from == to) return;
+    for (k = 0; k < 16; k++) {
+        pat[to][k] = pat[from][k]; fxs[to][k] = fxs[from][k]; rtg[to][k] = rtg[from][k];
+        for (s = 0; s < 16; s++) lock_a[to][k][s] = lock_a[from][k][s], lock_b[to][k][s] = lock_b[from][k][s];
+    }
+}
 static void ctl_down(int c)
 {
     int k;
     if (c < 16) {                        /* les numéros */
-        if (mode == 1 || held[C_SOUND]) { sel_snd = c; mode = 0; used[C_SOUND] = 1; trig(c); touch_cfg(); }
-        else if (mode == 2 || held[C_PATTERN]) { choose_pattern(c); mode = 0; used[C_PATTERN] = 1; }
-        else if (mode == 3) {
-            for (k = 0; k < 16; k++) pat[c][k] = pat[copy_src][k];
+        if (held[C_FX]) {                /* FX + numéro : l'effet tant que les deux sont tenus */
+            fx_live = c + 1; fx_key = c; used[C_FX] = 1;
+        } else if (held[C_SOUND]) {
+            sel_snd = c; used[C_SOUND] = 1; touch_cfg();
+        } else if (held[C_WRITE] && held[C_PATTERN]) {
+            copy_pattern(cur_pat, c); used[C_WRITE] = used[C_PATTERN] = 1; touch_pat(); say(1);
+        } else if (held[C_PATTERN]) {
+            used[C_PATTERN] = 1;
+            if (chain_n < 16) chain_tmp[chain_n++] = (u8)c;
+            if (chain_n == 1) choose_pattern(c);
+        } else if (held[C_BPM]) {        /* volume général 1..16 */
+            used[C_BPM] = 1; master = (c + 1) * 100 / 16; show(c + 1); touch_cfg();
+        } else if (mode == 3) {
+            copy_pattern(copy_src, c);
             mode = 0; touch_pat(); say(1);
-        } else if (write_on) {
-            pat[cur_pat][c] ^= (u16)(1u << sel_snd);
-            touch_pat();
+        } else if (held[C_WRITE] && playing) {      /* enregistrement en direct, quantifié au pas le plus proche */
+            int st = step < 0 ? 0 : step;
+            used[C_WRITE] = 1;
+            if (step_pos > step_len * 0.5f) { st = (st + 1) & 15; skip_next |= (u16)(1u << c); }
+            pat[cur_pat][st] |= (u16)(1u << c);
+            sel_snd = c;
+            trig(c); touch_pat();
+        } else if (write_on || held[C_WRITE]) {     /* écriture : posé à l'appui, retiré au relâché */
+            if (held[C_WRITE]) used[C_WRITE] = 1;
+            key_add[c] = !(pat[cur_pat][c] >> sel_snd & 1u);
+            used[c] = 0;
+            if (key_add[c]) { pat[cur_pat][c] |= (u16)(1u << sel_snd); touch_pat(); }
             if (!playing) trig(sel_snd);
-        } else
+        } else {                         /* jouer : le son, et il devient le son choisi */
+            sel_snd = c;
             trig(c);
+            touch_cfg();
+        }
         return;
     }
     switch (c) {
     case C_SOUND:
         if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; audit = 0; audit_ms = 0; break; }
-        mode = mode == 1 ? 0 : 1; used[C_SOUND] = 0; break;
+        used[C_SOUND] = 0; break;
     case C_PATTERN:
-        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; copy_src = cur_pat; mode = 3; say(1); break; }
-        mode = mode == 2 ? 0 : 2; used[C_PATTERN] = 0; break;
+        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; used[C_PATTERN] = 1; clear_pattern(cur_pat); touch_pat(); say(1); break; }
+        if (held[C_WRITE]) used[C_WRITE] = 1;
+        used[C_PATTERN] = 0; chain_n = 0; break;
     case C_BPM:
         if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; metro ^= 1; touch_cfg(); used[C_BPM] = 1; break; }
-        used[C_BPM] = 0; break;          /* (le changement : au relâché, s'il n'a pas servi avec A ou B) */
+        used[C_BPM] = 0;
+        for (k = 0; k < 16; k++)         /* un pas tenu + BPM : re-trig du son choisi sur ce pas */
+            if (held[k]) {
+                rtg[cur_pat][k] ^= (u16)(1u << sel_snd);
+                if (rtg[cur_pat][k] >> sel_snd & 1u) pat[cur_pat][k] |= (u16)(1u << sel_snd);
+                used[k] = 1; used[C_BPM] = 1; touch_pat(); say(1);
+            }
+        break;                           /* (le changement de tempo : au relâché, s'il n'a servi à rien d'autre) */
+    case C_FX:
+        used[C_FX] = 0; break;
     case C_PLAY:
-        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; pat_save(); cfg_save(); dirty_pat = dirty_cfg = 0; say(1); break; }
+        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; pat_save(); cfg_save(); ext_save(); dirty_pat = dirty_cfg = 0; say(1); break; }
         playing = !playing;
-        if (playing) { step = -1; acc_pair = 0.0f; pair_half = 0; beat_f = 0.0f; }
+        if (playing) { step = -1; acc_pair = 0.0f; pair_half = 0; beat_f = 0.0f; chain_pos = chain_len - 1; skip_next = 0; }
         else step = -1;
         break;
     case C_WRITE:
-        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; say(pat_load()); cfg_load(); break; }
-        if (held[C_PATTERN]) { used[C_PATTERN] = 1; mode = 0; goto clrpat; }
-        if (held[C_SOUND]) { used[C_SOUND] = 1; mode = 0; goto clrsnd; }
-        write_on ^= 1; break;
+        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; used[C_WRITE] = 1; say(pat_load()); cfg_load(); ext_load(); break; }
+        if (held[C_SOUND]) { used[C_SOUND] = 1; used[C_WRITE] = 1; goto clrsnd; }
+        if (held[C_PATTERN]) { used[C_PATTERN] = 1; }    /* (PATTERN + WRITE + numéro : copie, l'ordre ne compte pas) */
+        used[C_WRITE] = held[C_PATTERN] ? 1 : 0;
+        break;                           /* (le mode écriture bascule au relâché, si WRITE n'a pas servi tenu) */
     case C_CLRPAT:
-    clrpat:
-        for (k = 0; k < 16; k++) pat[cur_pat][k] = 0;
-        touch_pat(); say(1); break;
+        clear_pattern(cur_pat); touch_pat(); say(1); break;
     case C_CLRSND:
     clrsnd:
-        for (k = 0; k < 16; k++) pat[cur_pat][k] &= (u16)~(1u << sel_snd);
+        for (k = 0; k < 16; k++) {
+            int s2 = sel_snd;
+            pat[cur_pat][k] &= (u16)~(1u << s2); rtg[cur_pat][k] &= (u16)~(1u << s2);
+            lock_a[cur_pat][k][s2] = lock_b[cur_pat][k][s2] = 0xFF;
+        }
         touch_pat(); say(1); break;
-    case C_SAVE: pat_save(); cfg_save(); dirty_pat = dirty_cfg = 0; say(1); break;
-    case C_LOAD: say(pat_load()); cfg_load(); break;
+    case C_SAVE: pat_save(); cfg_save(); ext_save(); dirty_pat = dirty_cfg = 0; say(1); break;
+    case C_LOAD: say(pat_load()); cfg_load(); ext_load(); break;
     case C_COPY: copy_src = cur_pat; mode = 3; say(1); break;
     case C_METRO: metro ^= 1; touch_cfg(); break;
     case C_AUDIT: audit = 0; audit_ms = 0; break;
@@ -449,9 +677,38 @@ static void ctl_down(int c)
 }
 static void ctl_up(int c)
 {
-    if (c == C_SOUND && used[C_SOUND] && mode == 1) mode = 0;
-    if (c == C_PATTERN && used[C_PATTERN] && mode == 2) mode = 0;
-    if (c == C_BPM && !used[C_BPM]) {    /* useBPM : 80 -> 120 -> 140 -> 80 */
+    if (c < 16) {
+        if (fx_key == c) { fx_live = 0; fx_key = -1; }
+        if ((write_on || held[C_WRITE]) && !key_add[c] && !used[c] && !held[C_SOUND] && !held[C_PATTERN] && !held[C_BPM]
+            && !held[C_FX] && (pat[cur_pat][c] >> sel_snd & 1u) && !(held[C_WRITE] && playing)) {
+            pat[cur_pat][c] &= (u16)~(1u << sel_snd);      /* un pas déjà posé : retiré au relâché (sauf re-trig) */
+            rtg[cur_pat][c] &= (u16)~(1u << sel_snd);
+            touch_pat();
+        }
+        key_add[c] = 0; used[c] = 0;
+        return;
+    }
+    if (c == C_PATTERN && chain_n) {     /* plusieurs numéros : la chaîne */
+        int k;
+        if (chain_n > 1) {
+            for (k = 0; k < chain_n; k++) chain[k] = chain_tmp[k];
+            chain_len = chain_n;
+            chain_pos = 0;
+            choose_pattern(chain[0]);
+        } else { chain[0] = chain_tmp[0]; chain_len = 1; }
+        chain_n = 0;
+        touch_pat();
+    }
+    if (c == C_FX) {
+        fx_live = 0; fx_key = -1;
+        if (!used[C_FX]) {               /* FX seul : efface les effets du pattern */
+            int k;
+            for (k = 0; k < 16; k++) fxs[cur_pat][k] = 0;
+            touch_pat(); say(1);
+        }
+    }
+    if (c == C_WRITE && !used[C_WRITE]) write_on ^= 1;
+    if (c == C_BPM && !used[C_BPM]) {    /* 80 -> 120 -> 140 -> 80 */
         bpm = bpm < 120 ? 120 : bpm < 140 ? 140 : 80;
         bpm_changed = 1;
         touch_cfg();
@@ -460,15 +717,27 @@ static void ctl_up(int c)
 static float clampf(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static void ctl_turn(int c, int n)
 {
-    if (c == C_KA && held[C_BPM]) { used[C_BPM] = 1; c = C_TEMPO; }
-    else if (c == C_KB && held[C_BPM]) { used[C_BPM] = 1; c = C_SWING; }
+    if (c == C_KA && held[C_BPM]) { used[C_BPM] = 1; c = C_SWING; }
+    else if (c == C_KB && held[C_BPM]) { used[C_BPM] = 1; c = C_TEMPO; }
     else if (c == C_KA && held[C_SOUND]) { used[C_SOUND] = 1; c = C_SVOL; }
     switch (c) {
-    case C_KA: pitch[sel_snd] = clampf(pitch[sel_snd] + 0.25f * (float)n, -12.0f, 12.0f); break;
-    case C_KB: len[sel_snd] = clampf(len[sel_snd] + 0.01f * (float)n, 0.05f, 1.0f); break;
-    case C_TEMPO: bpm += n; bpm = bpm < 30 ? 30 : bpm > 300 ? 300 : bpm; bpm_changed = 1; break;
-    case C_SWING: swing += n; swing = swing < 0 ? 0 : swing > 50 ? 50 : swing; break;
+    case C_KA: case C_KB: {
+        int st = step;
+        if (c == C_KA) pitch[sel_snd] = clampf(pitch[sel_snd] + 0.25f * (float)n, -12.0f, 12.0f);
+        else len[sel_snd] = clampf(len[sel_snd] + 0.01f * (float)n, 0.05f, 1.0f);
+        if (held[C_WRITE]) {             /* verrou de paramètre : la valeur sur le pas en cours (en lecture) */
+            used[C_WRITE] = 1;
+            if (playing && st >= 0) {
+                if (c == C_KA) lock_a[cur_pat][st][sel_snd] = (u8)(int)((pitch[sel_snd] + 12.0f) * 4.0f + 0.5f);
+                else lock_b[cur_pat][st][sel_snd] = (u8)(int)(len[sel_snd] * 100.0f + 0.5f);
+                touch_pat();
+            }
+        }
+        break; }
+    case C_TEMPO: bpm += n; bpm = bpm < 60 ? 60 : bpm > 240 ? 240 : bpm; bpm_changed = 1; break;
+    case C_SWING: swing += n; swing = swing < 0 ? 0 : swing > 50 ? 50 : swing; show(swing); break;
     case C_SVOL: svol[sel_snd] = clampf(svol[sel_snd] + 0.02f * (float)n, 0.0f, 1.5f); break;
+    case C_VOL: master += 2 * n; master = master < 0 ? 0 : master > 100 ? 100 : master; show(master); break;
     default: return;
     }
     touch_cfg();
@@ -521,14 +790,19 @@ static void leds(u32 now)
         int r = 0, g = 0, b = 0;
         if (c == NONE) continue;
         if (c < 16) {
-            if (mode == 1 || held[C_SOUND]) { r = 0; g = c == sel_snd ? 255 : 40; b = c == sel_snd ? 60 : 10; }
-            else if (mode == 2 || held[C_PATTERN] || mode == 3) {
+            if (held[C_SOUND]) { r = 0; g = c == sel_snd ? 255 : 40; b = c == sel_snd ? 60 : 10; }
+            else if (held[C_PATTERN] || mode == 3) {
                 int any = 0, k;
                 for (k = 0; k < 16; k++) any |= pat[c][k];
                 if (c == cur_pat) r = 60, g = 140, b = 255;
                 else if (c == queued && blink) r = 60, g = 140, b = 255;
                 else if (any) r = 0, g = 20, b = 90;
                 else r = 5, g = 5, b = 20;
+            } else if (held[C_FX]) {
+                r = c + 1 == fx_live ? 255 : 0; g = c + 1 == fx_live ? 255 : 90; b = c + 1 == fx_live ? 255 : 90;
+            } else if (held[C_BPM]) {
+                int lv = master * 16 / 100;
+                r = c < lv ? 200 : 20; g = c < lv ? 170 : 17; b = 0;
             } else if (write_on) {
                 if (pat[cur_pat][c] >> sel_snd & 1u) r = 255, g = 90, b = 0; else r = 25, g = 12, b = 4;
                 if (playing && c == st) r = g = b = 255;
@@ -538,13 +812,14 @@ static void leds(u32 now)
                 if (playing && c == st) r = g = b = 255;
             }
         } else switch (c) {
-            case C_SOUND: r = 0; g = mode == 1 ? 255 : 70; b = mode == 1 ? 60 : 15; break;
-            case C_PATTERN: r = mode >= 2 ? 60 : 10; g = mode >= 2 ? 140 : 30; b = mode >= 2 ? 255 : 90; break;
+            case C_SOUND: r = 0; g = held[C_SOUND] ? 255 : 70; b = held[C_SOUND] ? 60 : 15; break;
+            case C_PATTERN: r = held[C_PATTERN] || mode == 3 ? 60 : 10; g = held[C_PATTERN] || mode == 3 ? 140 : 30;
+                b = held[C_PATTERN] || mode == 3 ? 255 : 90; break;
             case C_BPM: r = 200; g = 170; b = 0;
                 if (playing && (st & 3) == 0) r = g = 255, b = 120;
                 break;
             case C_SPECIAL: r = held[C_SPECIAL] ? 200 : 60; g = 0; b = held[C_SPECIAL] ? 255 : 90; break;
-            case C_FX: r = 0; g = 40; b = 40; break;
+            case C_FX: r = 0; g = fx_cur() ? 255 : 40; b = fx_cur() ? 255 : 40; break;
             case C_PLAY: r = 0; g = playing ? 255 : 50; b = 0; break;
             case C_WRITE: r = write_on ? 255 : 60; g = 0; b = 0; break;
             default: r = g = b = 30; break;
@@ -650,7 +925,10 @@ static void lcd_state(u32 now)
     seg_on[0] = bpm == 80; seg_on[1] = bpm == 120; seg_on[2] = bpm == 140;
     /* TimeBox : le tempo 2 s après un changement ; en lecture « -nn » (le son choisi) ; sinon l'heure sur le site
      * (pas d'horloge ici : le tempo) */
-    if (now - bpm_ms < 2000u || !playing) {
+    if (disp_v >= 0 && now - disp_ms < 2000u) {      /* (01/12) swing, volume : 2 s après un changement */
+        digit(4, disp_v / 100 % 10); digit(11, disp_v / 10 % 10); digit(18, disp_v % 10);
+        seg_on[3] = 0;
+    } else if (now - bpm_ms < 2000u || !playing) {
         digit(4, bpm / 100 % 10); digit(11, bpm / 10 % 10); digit(18, bpm % 10);
         seg_on[3] = 0;
     } else {
@@ -720,7 +998,15 @@ static void draw(u32 now)
 {
     const u16 BEIGE = RGB(245, 245, 220), GHOST = RGB(210, 210, 200), INK = RGB(24, 24, 22);
     int y0, i, x, y;
+    static u8 prev[NSEG + 2], first = 1;
     lcd_state(now);
+    /* (01/12) l'image ne dépend que de seg_on : rien de changé, rien à dessiner ni à envoyer (sur la machine,
+     * un envoi d'image permanent occupait l'écran, voir own_guest.c og_flush 0.10.3) */
+    for (i = 0; i < NSEG + 2 && prev[i] == seg_on[i]; i++) ;
+    if (i == NSEG + 2 && !first) return;
+    first = 0;
+    for (i = 0; i < NSEG + 2; i++) prev[i] = seg_on[i];
+    n_draw++;
     for (y0 = 0; y0 < 240; y0 += 24) {
         u16 *strip = fb + y0 * 240;
         for (i = 0; i < 240 * 24; i++) {
@@ -749,13 +1035,13 @@ static void draw(u32 now)
 }
 
 /* ---------------- bandes latérales ---------------- */
-static char b_bpm[6], b_pat[6], b_snd[6], b_sw[6], b_a[6], b_b[6];
+static char b_bpm[6], b_pat[6], b_snd[6], b_sw[6], b_a[6], b_b[6], b_vol[6], b_fx[6];
 static const char *bands[16] = {"BPM", b_bpm, "PAT", b_pat, "SON", b_snd, "SWG", b_sw,
-                                "A", b_a, "B", b_b, 0, 0, 0, 0};
+                                "A", b_a, "B", b_b, "VOL", b_vol, "FX", b_fx};
 static void band_num(char *o, int v) { int p = put_u(o, 0, v); o[p] = 0; }
 
 /* ---------------- diagnostic (02/12) : /Guests/PO12/diag.txt toutes les 2 s si /Guests/PO12/diag.on existe ---------------- */
-static u32 n_tick, n_draw, diag_on = 2, diag_ms;
+static u32 n_tick, diag_on = 2, diag_ms;
 static void diag(u32 now)
 {
     int p = 0;
@@ -771,6 +1057,28 @@ static void diag(u32 now)
     p = put_s(fbuf, p, "\nstep "); p = put_u(fbuf, p, step);
     p = put_s(fbuf, p, "\npeak "); p = put_u(fbuf, p, peak);
     p = put_s(fbuf, p, "\nbpm "); p = put_u(fbuf, p, bpm);
+    {   /* (01/12) l'état de l'écran côté Avrek OS, lu (sans écrire) dans struct own : son adresse est le premier mot de
+         * cfw_ram (0x20002700) ; décalages de cfw/src/own.h en 0.10.2 (offsetof compilé pour la cible) */
+        const volatile u32 *pp = (const volatile u32 *)0x20002700u;
+        u32 o = *pp;
+        if (o >= 0x20000000u && o < 0x82000000u && !(o & 3u)) {
+            static const unsigned short OFF[] = {0x9c, 0x70, 0x10c, 0x148, 0x150, 0x154, 0x158, 0x53c, 0x548, 0x554, 0xa8, 0x90};
+            static const char *const NM[] = {"\nh_frames ", "\nh_dirty ", "\nh_bitmap ", "\nh_fb ", "\nh_flush_y ",
+                "\nh_pend0 ", "\nh_pend1 ", "\nh_dma_busy ", "\nh_dma_off ", "\nh_dma_chk ", "\nh_give_up ", "\nh_loops_ps "};
+            u32 k;
+            for (k = 0; k < sizeof OFF / sizeof OFF[0]; k++) {
+                u32 v = *(const volatile u32 *)(o + OFF[k]);
+                p = put_s(fbuf, p, NM[k]);
+                if (k == 3 || k == 5 || k == 6) {      /* en hexadécimal */
+                    int b2;
+                    for (b2 = 28; b2 >= 0; b2 -= 4) fbuf[p++] = "0123456789abcdef"[(v >> b2) & 15u];
+                } else p = put_u(fbuf, p, (int)v);
+            }
+            p = put_s(fbuf, p, "\nh_dbg_off "); p = put_u(fbuf, p, *(const volatile u8 *)(o + 0xb57));
+        }
+    }
+    p = put_s(fbuf, p, "\nfb "); { u32 v = (u32)fb; int b2; for (b2 = 28; b2 >= 0; b2 -= 4) fbuf[p++] = "0123456789abcdef"[(v >> b2) & 15u]; }
+    p = put_s(fbuf, p, "\npx0 "); p = put_u(fbuf, p, fb[120 * 240 + 120]);
     fbuf[p++] = '\n';
     host->file_write("diag.txt", fbuf, (u32)p);
 }
@@ -782,6 +1090,7 @@ static void init(const struct pgi_host *h)
 {
     int s;
     host = h;
+    ext_clear();
     for (s = 0; s < 16; s++) { len[s] = 1.0f; svol[s] = 1.0f; pitch[s] = 0.0f; }
     /* le pattern de démonstration du site (usePattern : pattern1) */
     {
@@ -799,6 +1108,7 @@ static void tick(void)
         map_load();
         pat_load();
         cfg_load();
+        ext_load();
     }
     if (audit >= 0 && now - audit_ms >= 350u) {   /* ✱ + SOUND : les 16 sons à la suite */
         trig(audit);
@@ -806,7 +1116,7 @@ static void tick(void)
         if (++audit >= 16) audit = -1;
     }
     if ((dirty_pat || dirty_cfg) && now - dirty_ms > 3000u) {   /* sauvegarde automatique, 3 s après le dernier changement */
-        if (dirty_pat) pat_save();
+        if (dirty_pat) { pat_save(); ext_save(); }
         if (dirty_cfg) cfg_save();
         dirty_pat = dirty_cfg = 0;
     }
@@ -828,8 +1138,9 @@ static void tick(void)
         band_num(b_a, (int)(pitch[sel_snd] * (pitch[sel_snd] < 0 ? -1.0f : 1.0f)));
         if (pitch[sel_snd] < 0) { b_a[0] = '-'; band_num(b_a + 1, (int)-pitch[sel_snd]); }
         band_num(b_b, (int)(len[sel_snd] * 100.0f));
+        band_num(b_vol, master);
+        { int f = fx_cur(); if (f) band_num(b_fx, f); else b_fx[0] = '-', b_fx[1] = 0; }
         draw(now);
-        n_draw++;
     }
     diag(now);
 }

@@ -477,6 +477,13 @@ void og_flush(struct own *s)
             return;
         }
     }
+    /* (0.10.3) la liste d'affichage d'abord : og_draw (own.c) n'a lieu que si aucun envoi eDMA n'est en cours ; or
+     * on relançait la suite dès la fin de la précédente. Un invité qui change beaucoup de rangées à chaque image
+     * (PO12 : 28 images/s) gardait l'eDMA occupé en permanence : la liste d'affichage ne passait jamais, écran
+     * noir sur la machine (diag.txt du 01/12 : 2518 images dessinées, rien à l'écran). Le Play+ virtuel ne le
+     * voyait pas : son eDMA finit tout de suite. */
+    if (s->dirty && fw_millis - s->frame_ms >= FRAME_MS)
+        return;
     if (!(n = next_run(s, &y0)))
         return;
     buf = dma_px(s);                            /* (aligné sur les lignes du cache) */
