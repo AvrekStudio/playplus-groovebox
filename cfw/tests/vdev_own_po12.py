@@ -80,7 +80,7 @@ def main():
     s.run_ms(1200)
     t = texts(vp)
     s.run_ms(2500)
-    r = subprocess.run(['mtype', '-i', img, '::/Guests/eve.txt'], capture_output=True, env=env)
+    r = subprocess.run(['mtype', '-i', img, '::/Guests/eve_PO12.txt'], capture_output=True, env=env)
     check('(0.10.5) /Guests/eve.on : /Guests/eve.txt (registres de l\'écran) écrit', r.returncode == 0 and b' RD ' in r.stdout,
           repr(r.stdout[:300]))
     print(r.stdout.decode(errors='replace')[:400])
