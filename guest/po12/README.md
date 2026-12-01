@@ -65,3 +65,6 @@ Verrous, effets, re-trig et chaîne : `/Guests/PO12/po12x.bin`.
 Le LCD est en couleurs inversées (fond presque noir, segments clairs) : sur la machine, une image claire sur tout
 l'écran (le beige du site) fait décrocher la dalle, l'écran reste noir. `/Guests/PO12/test.txt` contenant `B` remet
 le beige d'origine (pour essayer), `M` un beige atténué.
+
+`/Guests/PO12/couleurs.txt` : trois couleurs en hexadécimal `RRGGBB`, une par ligne : fond, segment éteint, segment
+allumé (par défaut `141412`, `2D2D28`, `EBE6C8`). Garder un fond sombre.

@@ -55,6 +55,8 @@ def main():
     subprocess.run(['mdeltree', '-i', img, '::/Guests/PO12'], env=env, capture_output=True)
     sd_put(img, '/Guests/PO12.pgi', open(pgi, 'rb').read())
     sd_put(img, '/Guests/eve.on', b'')                    # (0.10.5) le diagnostic de l'écran
+    subprocess.run(['mmd', '-i', img, '::/Guests/PO12'], env=env, capture_output=True)
+    sd_put(img, '/Guests/PO12/couleurs.txt', b'#102030 fond\r\n# commentaire\r\n405060\r\n')   # fond, éteint (allumé : défaut)
     s = open_device(sys.argv[1])
     vp = s.vp
     hle.enable_audio(vp)
@@ -84,6 +86,11 @@ def main():
     check('(0.10.5) /Guests/eve.on : /Guests/eve.txt (registres de l\'écran) écrit', r.returncode == 0 and b' RD ' in r.stdout,
           repr(r.stdout[:300]))
     print(r.stdout.decode(errors='replace')[:400])
+    S0 = guest_syms()
+    cu = [int.from_bytes(vp.mu.mem_read(S0['col_user'] + 2 * k, 2), 'little') for k in range(3)]
+    rgb = lambda r, g, b: (r >> 3) << 11 | (g >> 2) << 5 | b >> 3  # noqa: E731
+    check('couleurs.txt : fond 102030, éteint 405060, allumé par défaut', cu == [rgb(0x10, 0x20, 0x30), rgb(0x40, 0x50, 0x60),
+          rgb(235, 230, 200)], str(cu))
     check('bandes : BPM 80', 'BPM' in t and '80' in t, str(sorted(set(t)))[:200])
     s.vp.eve.screenshot(os.path.join(d, 'own_po12_1_lcd.png'), 2)
 
