@@ -57,7 +57,7 @@ static volatile float beat_f;            /* currentBeat du site : pas écoulés 
 static volatile float step_pos, step_len = 1.0f;   /* échantillons depuis le dernier pas, durée de ce pas */
 static volatile u16 skip_next;         /* sons enregistrés en direct sur le pas suivant (déjà joués) */
 static volatile u32 n_audio, n_event;
-static int t_noled, t_nofile, t_red, t_noscr, t_alt, t_nonce;   /* (01/12) essais : /Guests/PO12/test.txt, lettres L F R N */
+static int t_noled, t_nofile, t_red, t_noscr, t_alt, t_nonce, t_theme;   /* t_theme : 1 sombre (D), 2 beige à moitié (M) */   /* (01/12) essais : /Guests/PO12/test.txt, lettres L F R N */
 static u32 n_draw, t_init, t_first, t_max, t_draw_max;    /* (diagnostic, ms) */
 static volatile int peak;
 static volatile u16 trig_mask;         /* sons partis depuis la dernière image (pour l'écran et les LED) */
@@ -1001,7 +1001,13 @@ static void blend(u16 *p, int a, u16 col)
 }
 static void draw(u32 now)
 {
-    const u16 BEIGE = RGB(245, 245, 220), GHOST = RGB(210, 210, 200), INK = RGB(24, 24, 22);
+    /* (01/12 soir) la liste d'affichage de l'écran est la même que celle de LOOM, l'image beige est bien dans sa
+     * mémoire, et pourtant l'écran reste noir ; LOOM, LXR (fonds sombres) marchent, une image rouge unie s'affiche un
+     * instant puis noir. Piste : une image claire sur tout l'écran fait décrocher la dalle. Essais : D sombre, M beige
+     * à moitié. */
+    const u16 BEIGE = t_theme == 1 ? RGB(20, 20, 18) : t_theme == 2 ? RGB(122, 122, 110) : RGB(245, 245, 220);
+    const u16 GHOST = t_theme == 1 ? RGB(45, 45, 40) : t_theme == 2 ? RGB(105, 105, 100) : RGB(210, 210, 200);
+    const u16 INK = t_theme == 1 ? RGB(235, 230, 200) : RGB(24, 24, 22);
     int y0, i, x, y;
     static u8 prev[NSEG + 2], first = 1;
     static u32 full_ms, nonce;
@@ -1073,7 +1079,7 @@ static void diag(u32 now)
     p = put_s(fbuf, p, "\nstep "); p = put_u(fbuf, p, step);
     p = put_s(fbuf, p, "\npeak "); p = put_u(fbuf, p, peak);
     p = put_s(fbuf, p, "\nbpm "); p = put_u(fbuf, p, bpm);
-    p = put_s(fbuf, p, "\ntest "); p = put_u(fbuf, p, t_alt * 10000 + t_noled * 1000 + t_nofile * 100 + t_red * 10 + t_noscr);
+    p = put_s(fbuf, p, "\ntest "); p = put_u(fbuf, p, t_theme * 100000 + t_alt * 10000 + t_noled * 1000 + t_nofile * 100 + t_red * 10 + t_noscr);
     p = put_s(fbuf, p, "\nt_init "); p = put_u(fbuf, p, (int)t_init);
     p = put_s(fbuf, p, "\nt_first "); p = put_u(fbuf, p, (int)t_first);
     p = put_s(fbuf, p, "\nt_max "); p = put_u(fbuf, p, (int)t_max);
@@ -1139,6 +1145,8 @@ static void tick(void)
                 if (c == 'N' || c == 'n') t_noscr = 1;
                 if (c == 'A' || c == 'a') { t_alt = 1; fb = fb_data; }
                 if (c == 'U' || c == 'u') t_nonce = 1;
+                if (c == 'D' || c == 'd') t_theme = 1;
+                if (c == 'M' || c == 'm') t_theme = 2;
             }
         }
         map_load();
