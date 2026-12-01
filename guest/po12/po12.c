@@ -57,6 +57,7 @@ static volatile float beat_f;            /* currentBeat du site : pas écoulés 
 static volatile float step_pos, step_len = 1.0f;   /* échantillons depuis le dernier pas, durée de ce pas */
 static volatile u16 skip_next;         /* sons enregistrés en direct sur le pas suivant (déjà joués) */
 static volatile u32 n_audio, n_event;
+static int t_noled, t_nofile, t_red, t_noscr;   /* (01/12) essais : /Guests/PO12/test.txt, lettres L F R N */
 static u32 n_draw, t_init, t_first, t_max, t_draw_max;    /* (diagnostic, ms) */
 static volatile int peak;
 static volatile u16 trig_mask;         /* sons partis depuis la dernière image (pour l'écran et les LED) */
@@ -555,8 +556,8 @@ static void map_load(void)
  * ✱ + PLAY sauve, ✱ + WRITE recharge, ✱ + BPM métronome, ✱ + SOUND écoute les 16, potard 1 : volume général. */
 static u32 icon_ok_until, icon_fail_until;
 static void say(int ok) { u32 t = host->millis() + 1000u; if (ok) icon_ok_until = t; else icon_fail_until = t; }   /* (icônes réussite / échec du LCD) */
-static void touch_pat(void) { dirty_pat = 1; dirty_ms = host->millis(); }
-static void touch_cfg(void) { dirty_cfg = 1; dirty_ms = host->millis(); }
+static void touch_pat(void) { if (!t_nofile) dirty_pat = 1; dirty_ms = host->millis(); }
+static void touch_cfg(void) { if (!t_nofile) dirty_cfg = 1; dirty_ms = host->millis(); }
 static void show(int v) { disp_v = v; disp_ms = host->millis(); }
 static u32 q_until_set, q_t0_set;
 static int q_show_set = -2;
@@ -776,6 +777,7 @@ static void event(unsigned int kind, unsigned int a, unsigned int b)
 static u8 led_now[160][3];
 static void led(int i, int r, int g, int b)
 {
+    if (t_noled) return;
     if (led_now[i][0] == r && led_now[i][1] == g && led_now[i][2] == b) return;
     led_now[i][0] = (u8)r, led_now[i][1] = (u8)g, led_now[i][2] = (u8)b;
     host->led((u32)i, (u32)r, (u32)g, (u32)b);
@@ -1038,9 +1040,11 @@ static void draw(u32 now)
                 }
         }
     }
+    if (t_red)                           /* essai R : une image rouge unie à la place du LCD */
+        for (i = 0; i < 240 * 240; i++) fb[i] = (u16)(0xF800u | (nonce && (i % 240) == 239));
     if (nonce)
         for (y = 0; y < 240; y++) fb[y * 240 + 239] ^= 1u;
-    host->screen(fb, 0, 240, 0);
+    if (!t_noscr) host->screen(fb, 0, 240, 0);
 }
 
 /* ---------------- bandes latérales ---------------- */
@@ -1066,6 +1070,7 @@ static void diag(u32 now)
     p = put_s(fbuf, p, "\nstep "); p = put_u(fbuf, p, step);
     p = put_s(fbuf, p, "\npeak "); p = put_u(fbuf, p, peak);
     p = put_s(fbuf, p, "\nbpm "); p = put_u(fbuf, p, bpm);
+    p = put_s(fbuf, p, "\ntest "); p = put_u(fbuf, p, t_noled * 1000 + t_nofile * 100 + t_red * 10 + t_noscr);
     p = put_s(fbuf, p, "\nt_init "); p = put_u(fbuf, p, (int)t_init);
     p = put_s(fbuf, p, "\nt_first "); p = put_u(fbuf, p, (int)t_first);
     p = put_s(fbuf, p, "\nt_max "); p = put_u(fbuf, p, (int)t_max);
@@ -1121,6 +1126,16 @@ static void tick(void)
     n_tick++;
     if (!loaded) {                       /* (fichiers : boucle principale seulement) */
         loaded = 1;
+        {
+            int n = host->file_read("test.txt", fbuf, 32), k;
+            for (k = 0; k < n; k++) {
+                char c = fbuf[k];
+                if (c == 'L' || c == 'l') t_noled = 1;
+                if (c == 'F' || c == 'f') t_nofile = 1;
+                if (c == 'R' || c == 'r') t_red = 1;
+                if (c == 'N' || c == 'n') t_noscr = 1;
+            }
+        }
         map_load();
         pat_load();
         cfg_load();
