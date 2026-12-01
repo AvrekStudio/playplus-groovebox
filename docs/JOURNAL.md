@@ -1627,3 +1627,7 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
 - (19 h 15) diag : t_init 1, t_first 28, t_max 92, t_draw_max 5 ms : pas de boucle bloquée. Pas trouvé.
   Essais par /Guests/PO12/test.txt (lettres) : N jamais d'image (host->screen jamais appelé), R image rouge unie,
   L sans LED, F sans écriture de fichiers.
+- (19 h 30) Essais machine : N (aucune image envoyée) → bandes visibles ; R (rouge uni) → rouge un instant puis tout
+  noir (bandes comprises) ; L → noir. Pas de dma.on (envoi bloquant, comme LOOM / LXR qui marchent). Donc l'envoi de
+  l'image de PO12 fait décrocher l'écran. Rien d'anormal dans la liste d'affichage au virtuel. Essai suivant : A =
+  l'image dans .data (adresse basse 0x81E4B768, comme la correction de la LXR du 30/11).
