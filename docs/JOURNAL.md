@@ -1642,3 +1642,8 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   chaque seconde) et un qui l'envoie par petites bandes comme LOOM.
 - (19 h 50) Avec `/Guests/dma.on` : l'image de PO12 tient environ 1 s puis noir, soit l'âge du 1er renvoi complet
   (bit bas de la dernière colonne). Renvoi chaque seconde coupé (sauf essai U) pour voir si l'image tient.
+- (20 h) **PO12 s'affiche sur la machine** avec `/Guests/dma.on` et sans renvoi complet : l'image tient, en lecture
+  aussi ; de brèves lignes verticales (glitch) de temps à autre pendant la lecture. Restent pour l'hôte : (1) sans
+  dma.on (envoi bloquant), l'image de PO12 décroche l'écran ; (2) un renvoi des 240 rangées d'un coup faisait aussi
+  décrocher en DMA ; (3) les lignes verticales. LOOM / LXR n'ont aucun des deux premiers soucis : chercher ce qui
+  diffère (PO12 envoie ses 240 rangées d'un bloc à chaque changement de beaucoup de segments).
