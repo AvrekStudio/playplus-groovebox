@@ -462,14 +462,17 @@ static u32 next_run(struct own *s, u32 *y0)
  * début de l'image en RAM_G, écrits dans /Guests/eve.txt (le dernier relevé ; 40 au plus). */
 void og_eve_diag(struct own *s)
 {
-    static const u32 REG[10] = {0x302000u, 0x302004u, 0x302020u, 0x302054u, 0x302070u, 0x302094u, 0x30209Cu,
-                                0x3020D4u, 0x3020F8u, 0x3020FCu};
-    static const char *const NM[10] = {"ID ", " FR ", " RST ", " SWP ", " PCLK ", " GPIO ", " GPX ", " PWM ", " RD ", " WR "};
-    char t[320];                                /* (ligne d'environ 240 caractères ; 200 débordait : plantage au virtuel) */
+    static const u32 REG[13] = {0x302000u, 0x302004u, 0x302020u, 0x302054u, 0x302070u, 0x302094u, 0x30209Cu,
+                                0x3020D4u, 0x3020F8u, 0x3020FCu, 0x302058u, 0x302034u, 0x302048u};
+    static const char *const NM[13] = {"ID ", " FR ", " RST ", " SWP ", " PCLK ", " GPIO ", " GPX ", " PWM ", " RD ",
+                                       " WR ", " ROT ", " HS ", " VS "};
+    char t[400];                                /* (une ligne à la fois : la pile de la boucle) */
+    char path[40];
     u8 f[FILE_OBJ] __attribute__((aligned(4)));
     u8 v[32] __attribute__((aligned(4)));
     char *o = t;
-    u32 k;
+    u32 k, j;
+    const struct pgi_header *h = og_pgi(s);
     if (s->eve_diag == 0) {                     /* première fois : le fichier décide */
         zero(f, FILE_OBJ);
         s->eve_diag = fw_file_open(f, "/Guests/eve.on", FA_READ) ? 1 : 2;
@@ -477,23 +480,17 @@ void og_eve_diag(struct own *s)
             fw_file_close(f);
         s->eve_ms = fw_millis;
     }
-    if (s->eve_diag != 1 || s->dma_busy || fw_millis - s->eve_ms < 2000u || s->eve_n >= 40)
+    if (s->eve_diag != 1 || s->dma_busy || !h || fw_millis - s->eve_ms < 2000u || s->eve_n >= 40)
         return;
     s->eve_ms = fw_millis;
     s->eve_n++;
     o = put_s(o, "t ");
     o = put_x(o, fw_millis, 8);
     o = put_s(o, " ");
-    for (k = 0; k < 10; k++) {
+    for (k = 0; k < 13; k++) {
         eve_read(REG[k], v, 4);
         o = put_s(o, NM[k]);
         o = put_x(o, (u32)v[0] | (u32)v[1] << 8 | (u32)v[2] << 16 | (u32)v[3] << 24, 8);
-    }
-    eve_read(0x300000u, v, 32);
-    o = put_s(o, " DL");
-    for (k = 0; k < 8; k++) {
-        o = put_s(o, " ");
-        o = put_x(o, (u32)v[4 * k] | (u32)v[4 * k + 1] << 8 | (u32)v[4 * k + 2] << 16 | (u32)v[4 * k + 3] << 24, 8);
     }
     {
         volatile u32 a = 0xE2u;                 /* (calculé : 0xF01F0 ressemble à une adresse pour le vérificateur) */
@@ -504,10 +501,27 @@ void og_eve_diag(struct own *s)
     o = put_s(o, " F ");
     o = put_x(o, s->frames, 8);
     o = put_s(o, "\r\n");
+    for (k = 0; k < 12 && "/Guests/eve_"[k]; k++)  /* /Guests/eve_<nom de l'invité>.txt : un fichier par invité */
+        path[k] = "/Guests/eve_"[k];
+    for (j = 0; j < 16 && h->name[j] && k < 34; j++) {
+        char c = h->name[j];
+        path[k++] = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ? c : '_';
+    }
+    path[k++] = '.'; path[k++] = 't'; path[k++] = 'x'; path[k++] = 't'; path[k] = 0;
     zero(f, FILE_OBJ);
-    if (!fw_file_open(f, "/Guests/eve.txt", FA_WRITE_NEW))
+    if (!fw_file_open(f, path, FA_WRITE_NEW))
         return;
     fw_file_write(f, t, (u32)(o - t));
+    for (j = 0; j < 8; j++) {                   /* 64 mots de RAM_DL (0x300000), 8 par ligne */
+        o = put_s(t, "DL");
+        eve_read(0x300000u + j * 32u, v, 32);
+        for (k = 0; k < 8; k++) {
+            o = put_s(o, " ");
+            o = put_x(o, (u32)v[4 * k] | (u32)v[4 * k + 1] << 8 | (u32)v[4 * k + 2] << 16 | (u32)v[4 * k + 3] << 24, 8);
+        }
+        o = put_s(o, "\r\n");
+        fw_file_write(f, t, (u32)(o - t));
+    }
     fw_file_close(f);
 }
 
