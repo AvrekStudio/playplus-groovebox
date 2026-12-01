@@ -1,0 +1,381 @@
+{
+ "format": "fm1-playplus-map/1",
+ "firmware": "PO-12 (po-12 web)",
+ "firmware_id": "po12",
+ "links": [
+  {
+   "fm1": "C:PO_BPM+PO_KA",
+   "fm1_label": "BPM + A (combinaison)",
+   "fm1_role": "Portage : tempo fin (±1)",
+   "playplus": "knob:5",
+   "playplus_label": "Potard 6 (rangée 2, « Tempo »)",
+   "shift": false
+  },
+  {
+   "fm1": "C:PO_BPM+PO_KB",
+   "fm1_label": "BPM + B (combinaison)",
+   "fm1_role": "Portage : swing",
+   "playplus": "knob:6",
+   "playplus_label": "Potard 7 (rangée 2, « Volume »)",
+   "shift": false
+  },
+  {
+   "fm1": "PO_KA",
+   "fm1_label": "A",
+   "fm1_role": "Potard A : inactif dans po-12 web ; portage : hauteur du son choisi",
+   "playplus": "knob:13",
+   "playplus_label": "Potard 14 (rangée 3, « Repeat Type »)",
+   "shift": false
+  },
+  {
+   "fm1": "PO_KB",
+   "fm1_label": "B",
+   "fm1_role": "Potard B : inactif dans po-12 web ; portage : durée du son choisi",
+   "playplus": "knob:14",
+   "playplus_label": "Potard 15 (rangée 3, « Move »)",
+   "shift": false
+  },
+  {
+   "fm1": "PO_BPM",
+   "fm1_label": "BPM",
+   "fm1_role": "BPM : 80 (hip-hop) → 120 (disco) → 140 (techno)",
+   "playplus": "pad:17",
+   "playplus_label": "Grille 4×8 r0 c1",
+   "shift": false,
+   "pad_index": 17,
+   "pad_row": 0,
+   "pad_col": 17
+  },
+  {
+   "fm1": "PO_PATTERN",
+   "fm1_label": "PATTERN",
+   "fm1_role": "PATTERN puis un numéro : choisir le pattern (en lecture : à la fin du tour en cours)",
+   "playplus": "pad:16",
+   "playplus_label": "Grille 4×8 r0 c0",
+   "shift": false,
+   "pad_index": 16,
+   "pad_row": 0,
+   "pad_col": 16
+  },
+  {
+   "fm1": "PO_SOUND",
+   "fm1_label": "SOUND",
+   "fm1_role": "SOUND puis un numéro : choisir le son (1 à 16)",
+   "playplus": "pad:15",
+   "playplus_label": "Grille 16×8 r0 c15",
+   "shift": false,
+   "pad_index": 15,
+   "pad_row": 0,
+   "pad_col": 15
+  },
+  {
+   "fm1": "PO_PLAY",
+   "fm1_label": "PLAY",
+   "fm1_role": "PLAY : lecture / arrêt",
+   "playplus": "btn:7",
+   "playplus_label": "B7",
+   "shift": false
+  },
+  {
+   "fm1": "PO_PLAY",
+   "fm1_label": "PLAY",
+   "fm1_role": "PLAY : lecture / arrêt",
+   "playplus": "pad:79",
+   "playplus_label": "Grille 4×8 r3 c3",
+   "shift": false,
+   "pad_index": 79,
+   "pad_row": 3,
+   "pad_col": 19
+  },
+  {
+   "fm1": "PO_WRITE",
+   "fm1_label": "WRITE",
+   "fm1_role": "WRITE : enregistrement on / off (les numéros posent ou retirent le son choisi sur leurs pas)",
+   "playplus": "pad:99",
+   "playplus_label": "Grille 4×8 r4 c3",
+   "shift": false,
+   "pad_index": 99,
+   "pad_row": 4,
+   "pad_col": 19
+  },
+  {
+   "fm1": "PO_16",
+   "fm1_label": "16",
+   "fm1_role": "Jeu : Joue le son 16 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 16 · Ailleurs : Après SOUND : le son 16 ; après PATTERN : le pattern 16",
+   "playplus": "pad:83",
+   "playplus_label": "Grille 16×8 r4 c3",
+   "shift": false,
+   "pad_index": 83,
+   "pad_row": 4,
+   "pad_col": 3
+  },
+  {
+   "fm1": "PO_15",
+   "fm1_label": "15",
+   "fm1_role": "Jeu : Joue le son 15 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 15 · Ailleurs : Après SOUND : le son 15 ; après PATTERN : le pattern 15",
+   "playplus": "pad:82",
+   "playplus_label": "Grille 16×8 r4 c2",
+   "shift": false,
+   "pad_index": 82,
+   "pad_row": 4,
+   "pad_col": 2
+  },
+  {
+   "fm1": "PO_14",
+   "fm1_label": "14",
+   "fm1_role": "Jeu : Joue le son 14 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 14 · Ailleurs : Après SOUND : le son 14 ; après PATTERN : le pattern 14",
+   "playplus": "pad:81",
+   "playplus_label": "Grille 16×8 r4 c1",
+   "shift": false,
+   "pad_index": 81,
+   "pad_row": 4,
+   "pad_col": 1
+  },
+  {
+   "fm1": "PO_13",
+   "fm1_label": "13",
+   "fm1_role": "Jeu : Joue le son 13 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 13 · Ailleurs : Après SOUND : le son 13 ; après PATTERN : le pattern 13",
+   "playplus": "pad:80",
+   "playplus_label": "Grille 16×8 r4 c0",
+   "shift": false,
+   "pad_index": 80,
+   "pad_row": 4,
+   "pad_col": 0
+  },
+  {
+   "fm1": "PO_9",
+   "fm1_label": "9",
+   "fm1_role": "Jeu : Joue le son 9 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 9 · Ailleurs : Après SOUND : le son 9 ; après PATTERN : le pattern 9",
+   "playplus": "pad:60",
+   "playplus_label": "Grille 16×8 r3 c0",
+   "shift": false,
+   "pad_index": 60,
+   "pad_row": 3,
+   "pad_col": 0
+  },
+  {
+   "fm1": "PO_10",
+   "fm1_label": "10",
+   "fm1_role": "Jeu : Joue le son 10 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 10 · Ailleurs : Après SOUND : le son 10 ; après PATTERN : le pattern 10",
+   "playplus": "pad:61",
+   "playplus_label": "Grille 16×8 r3 c1",
+   "shift": false,
+   "pad_index": 61,
+   "pad_row": 3,
+   "pad_col": 1
+  },
+  {
+   "fm1": "PO_11",
+   "fm1_label": "11",
+   "fm1_role": "Jeu : Joue le son 11 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 11 · Ailleurs : Après SOUND : le son 11 ; après PATTERN : le pattern 11",
+   "playplus": "pad:62",
+   "playplus_label": "Grille 16×8 r3 c2",
+   "shift": false,
+   "pad_index": 62,
+   "pad_row": 3,
+   "pad_col": 2
+  },
+  {
+   "fm1": "PO_12",
+   "fm1_label": "12",
+   "fm1_role": "Jeu : Joue le son 12 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 12 · Ailleurs : Après SOUND : le son 12 ; après PATTERN : le pattern 12",
+   "playplus": "pad:63",
+   "playplus_label": "Grille 16×8 r3 c3",
+   "shift": false,
+   "pad_index": 63,
+   "pad_row": 3,
+   "pad_col": 3
+  },
+  {
+   "fm1": "PO_5",
+   "fm1_label": "5",
+   "fm1_role": "Jeu : Joue le son 5 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 5 · Ailleurs : Après SOUND : le son 5 ; après PATTERN : le pattern 5",
+   "playplus": "pad:40",
+   "playplus_label": "Grille 16×8 r2 c0",
+   "shift": false,
+   "pad_index": 40,
+   "pad_row": 2,
+   "pad_col": 0
+  },
+  {
+   "fm1": "PO_6",
+   "fm1_label": "6",
+   "fm1_role": "Jeu : Joue le son 6 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 6 · Ailleurs : Après SOUND : le son 6 ; après PATTERN : le pattern 6",
+   "playplus": "pad:41",
+   "playplus_label": "Grille 16×8 r2 c1",
+   "shift": false,
+   "pad_index": 41,
+   "pad_row": 2,
+   "pad_col": 1
+  },
+  {
+   "fm1": "PO_7",
+   "fm1_label": "7",
+   "fm1_role": "Jeu : Joue le son 7 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 7 · Ailleurs : Après SOUND : le son 7 ; après PATTERN : le pattern 7",
+   "playplus": "pad:42",
+   "playplus_label": "Grille 16×8 r2 c2",
+   "shift": false,
+   "pad_index": 42,
+   "pad_row": 2,
+   "pad_col": 2
+  },
+  {
+   "fm1": "PO_8",
+   "fm1_label": "8",
+   "fm1_role": "Jeu : Joue le son 8 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 8 · Ailleurs : Après SOUND : le son 8 ; après PATTERN : le pattern 8",
+   "playplus": "pad:43",
+   "playplus_label": "Grille 16×8 r2 c3",
+   "shift": false,
+   "pad_index": 43,
+   "pad_row": 2,
+   "pad_col": 3
+  },
+  {
+   "fm1": "PO_1",
+   "fm1_label": "1",
+   "fm1_role": "Jeu : Joue le son 1 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 1 · Ailleurs : Après SOUND : le son 1 ; après PATTERN : le pattern 1",
+   "playplus": "pad:20",
+   "playplus_label": "Grille 16×8 r1 c0",
+   "shift": false,
+   "pad_index": 20,
+   "pad_row": 1,
+   "pad_col": 0
+  },
+  {
+   "fm1": "PO_2",
+   "fm1_label": "2",
+   "fm1_role": "Jeu : Joue le son 2 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 2 · Ailleurs : Après SOUND : le son 2 ; après PATTERN : le pattern 2",
+   "playplus": "pad:21",
+   "playplus_label": "Grille 16×8 r1 c1",
+   "shift": false,
+   "pad_index": 21,
+   "pad_row": 1,
+   "pad_col": 1
+  },
+  {
+   "fm1": "PO_3",
+   "fm1_label": "3",
+   "fm1_role": "Jeu : Joue le son 3 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 3 · Ailleurs : Après SOUND : le son 3 ; après PATTERN : le pattern 3",
+   "playplus": "pad:22",
+   "playplus_label": "Grille 16×8 r1 c2",
+   "shift": false,
+   "pad_index": 22,
+   "pad_row": 1,
+   "pad_col": 2
+  },
+  {
+   "fm1": "PO_4",
+   "fm1_label": "4",
+   "fm1_role": "Jeu : Joue le son 4 · Pas à pas (REC) : WRITE allumé : pose / retire le son choisi au pas 4 · Ailleurs : Après SOUND : le son 4 ; après PATTERN : le pattern 4",
+   "playplus": "pad:23",
+   "playplus_label": "Grille 16×8 r1 c3",
+   "shift": false,
+   "pad_index": 23,
+   "pad_row": 1,
+   "pad_col": 3
+  },
+  {
+   "fm1": "PO_SPECIAL",
+   "fm1_label": "✱ spécial",
+   "fm1_role": "✱ spécial : inactif dans po-12 web ; portage : la touche des combinaisons (sauver, recharger, copier)",
+   "playplus": "pad:39",
+   "playplus_label": "Grille 4×8 r1 c3",
+   "shift": false,
+   "pad_index": 39,
+   "pad_row": 1,
+   "pad_col": 19
+  },
+  {
+   "fm1": "PO_FX",
+   "fm1_label": "FX",
+   "fm1_role": "FX : inactif dans po-12 web ; portage : réservé (effets « punch-in » plus tard)",
+   "playplus": "pad:59",
+   "playplus_label": "Grille 4×8 r2 c3",
+   "shift": false,
+   "pad_index": 59,
+   "pad_row": 2,
+   "pad_col": 19
+  },
+  {
+   "fm1": "PO_WRITE",
+   "fm1_label": "WRITE",
+   "fm1_role": "WRITE : enregistrement on / off (les numéros posent ou retirent le son choisi sur leurs pas)",
+   "playplus": "btn:8",
+   "playplus_label": "B8",
+   "shift": false
+  },
+  {
+   "fm1": "PO_BPM",
+   "fm1_label": "BPM",
+   "fm1_role": "BPM : 80 (hip-hop) → 120 (disco) → 140 (techno)",
+   "playplus": "btn:9",
+   "playplus_label": "B9",
+   "shift": false
+  },
+  {
+   "fm1": "PO_PATTERN",
+   "fm1_label": "PATTERN",
+   "fm1_role": "PATTERN puis un numéro : choisir le pattern (en lecture : à la fin du tour en cours)",
+   "playplus": "btn:3",
+   "playplus_label": "B3",
+   "shift": false
+  },
+  {
+   "fm1": "PO_SOUND",
+   "fm1_label": "SOUND",
+   "fm1_role": "SOUND puis un numéro : choisir le son (1 à 16)",
+   "playplus": "btn:0",
+   "playplus_label": "B0",
+   "shift": false
+  },
+  {
+   "fm1": "PO_WRITE",
+   "fm1_label": "WRITE",
+   "fm1_role": "WRITE : enregistrement on / off (les numéros posent ou retirent le son choisi sur leurs pas)",
+   "playplus": "btn:10",
+   "playplus_label": "B10 Shift",
+   "shift": false
+  },
+  {
+   "fm1": "PO_PLAY",
+   "fm1_label": "PLAY",
+   "fm1_role": "PLAY : lecture / arrêt",
+   "playplus": "btn:5",
+   "playplus_label": "B5 Copy",
+   "shift": false
+  },
+  {
+   "fm1": "PO_FX",
+   "fm1_label": "FX",
+   "fm1_role": "FX : inactif dans po-12 web ; portage : réservé (effets « punch-in » plus tard)",
+   "playplus": "btn:2",
+   "playplus_label": "B2 Patterns",
+   "shift": false
+  },
+  {
+   "fm1": "PO_SPECIAL",
+   "fm1_label": "✱ spécial",
+   "fm1_role": "✱ spécial : inactif dans po-12 web ; portage : la touche des combinaisons (sauver, recharger, copier)",
+   "playplus": "btn:1",
+   "playplus_label": "B1 Fill",
+   "shift": false
+  },
+  {
+   "fm1": "PO_KA",
+   "fm1_label": "A",
+   "fm1_role": "Potard A : inactif dans po-12 web ; portage : hauteur du son choisi",
+   "playplus": "knob:3",
+   "playplus_label": "Potard 4 (rangée 1, « Reverb Send »)",
+   "shift": false
+  },
+  {
+   "fm1": "PO_KB",
+   "fm1_label": "B",
+   "fm1_role": "Potard B : inactif dans po-12 web ; portage : durée du son choisi",
+   "playplus": "knob:4",
+   "playplus_label": "Potard 5 (rangée 1, « Chance »)",
+   "shift": false
+  }
+ ],
+ "pad_colors": []
+}
