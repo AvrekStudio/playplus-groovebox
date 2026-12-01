@@ -1381,18 +1381,9 @@ void og_draw(struct own *s)
             }
             put(DL_END);
         }
-        u32 hide = 0;                   /* (0.10.1) paires de debug masquées (réglage du menu) : bit = paire */
-        if (s->opt_dbg_off && !boxes)
-            for (i = 0; i < 16; i += 2) {
-                const char *l = h->bands[i];
-                if (!band_ok(h, (u32)l))
-                    continue;
-                if ((l[0] == 'C' && l[1] == 'A' && l[2] == 'L' && l[3] == 'C' && !l[4]) ||
-                    (l[0] == 'M' && l[1] == 'A' && l[2] == 'P' && !l[3]))
-                    hide |= 1u << (i / 2);
-                if ((hide >> (i / 2) & 1u) && l[1] == 'A' && l[2] == 'L' && i == 12)
-                    hide |= 1u << 7;            /* CALC en Pot7 (webapi_pgi.h) : la paire d'après est aussi du debug */
-            }
+        /* (0.10.2) réglage « Valeurs de debug : masquees » : les bandes vides, sauf les cases de droite (LOOM : de vrais
+         * réglages, master et tempo) ; en 0.10.1 les noms des potards restaient, le propriétaire voulait tout masquer */
+        u32 hide = s->opt_dbg_off ? (boxes ? 0x0Fu : 0xFFu) : 0u;     /* bit = paire (étiquette, valeur) */
         for (i = 0; i < 16; i++) {
             const char *src = h->bands[i];
             if ((hide >> (i / 2)) & 1u)
