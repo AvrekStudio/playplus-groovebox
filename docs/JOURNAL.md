@@ -7,6 +7,9 @@ les plus récentes sont en bas.
 
 ## État actuel (à tenir à jour)
 
+- **01/12 : Avrek OS 0.10.1.** Menu d'allumage : jusqu'à 40 invités (16 avant : au-delà, les suivants dans l'ordre du
+  dossier manquaient, d'où FM1SID absent sur la carte du propriétaire), triés par ordre alphabétique ; nouveau réglage
+  « Valeurs de debug : affichees / masquees » (3e caractère de `/avrek.txt`). `vdev_own_debug`.
 - **30/11, 23 h : FM-1 SID (joakimeriksson, 0.4) en invité** (`guest/fm1sid`) : son module fm1-dock sur notre hôte
   fm1-dock (`hbhost.h`). `vdev_own_felucca` 11/11 ; page de câblage : façade, rôles par mode, 54 captures. Pas encore
   sur la machine.
@@ -1550,3 +1553,11 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   (`hb_module_t` : init, render, ui, draw). On a refait l'hôte d'fm1-dock (`guest/fm1sid/hbhost.h`) : le même code sert
   au Play+ et au banc de captures sur PC (temps simulé, scripts). reSID 0.16 pris dans fm1-dock (zimmers.net hors
   d'atteinte). `felucca_build.py` : `units` et `cxx.files` / `cxx.rt` pour ça.
+
+### 01/12/2026 — menu : plus de 16 invités, réglage « Valeurs de debug » (0.10.1)
+
+- FM1SID absent du menu sur la machine : `og_scan` s'arrêtait à MENU_MAX = 16 .pgi, dans l'ordre du dossier FAT (celui
+  des copies) ; le dernier copié tombait dehors. MENU_MAX 40 (la structure du menu est sur le tas), tri alphabétique.
+- Réglage « Valeurs de debug » : masque CPU, PIC, le dernier bouton, et les paires de bandes CALC et MAP (et celle
+  d'après CALC en Pot7, le diagnostic de CoralFlower) ; les noms des potards restent. `/avrek.txt` : 3 caractères.
+- Les tests qui comptent les entrées du menu ou lisent la structure du menu (`vdev_own_maj` : décalages) suivis.

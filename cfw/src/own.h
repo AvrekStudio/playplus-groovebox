@@ -20,7 +20,8 @@
 #define BTN_SHIFT 10
 #define BTN_POWER 12                    /* interrupteur d'alimentation (arrière) */
 #define POWER_MS 1500                   /* tenu : extinction, comme l'officiel */
-#define MENU_MAX 16                     /* menu d'allumage : invités listés au plus (10 lignes à l'écran, la liste défile) */
+#define MENU_MAX 40                     /* menu d'allumage : invités listés au plus (10 lignes à l'écran, la liste défile) ;
+                                         * (0.10.1) 16 -> 40 : au-delà de 16 .pgi, les suivants (dans l'ordre du dossier) manquaient */
 #define OWN_NFILE 4                     /* (0.6.2) fichiers de l'invité ouverts à la fois (ABI 5) */
 #define OWN_FILE_OBJ 0x70               /* objet fichier de l'officiel (fw_file_open) */
 #define MENU_NAME 24                    /* nom de fichier, « .pgi » compris */
@@ -110,6 +111,7 @@ struct own {
     u8 ext;                             /* (0.8.0, débranché en 0.9.0) */
     u8 opt_touch_off;                   /* (0.9.0) réglage Avrek OS : toucher des potards coupé (Play+ d'origine) */
     u8 opt_chip;                        /* (0.10.0) réglage Avrek OS : CHIP à la place de DIRT (chip.c) */
+    u8 opt_dbg_off;                     /* (0.10.1) réglage Avrek OS : valeurs de debug des bandes masquées (og_draw) */
     u32 pv_ms;                          /* dernière mise à jour des LED */
     u8 pv_sset;                         /* (0.7.9) pistes qui ont reçu leur sample par défaut (bit t) */
     u32 pv_sms;
