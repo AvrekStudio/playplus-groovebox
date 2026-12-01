@@ -46,6 +46,8 @@ static float pitch[16], len[16], svol[16];
 static u8 held[NCTL], used[NCTL];      /* tenu (compte des contrôles du Play+), « déjà servi comme combinaison » */
 static int shift_held, bpm_changed = 1;
 static volatile float beat_f;            /* currentBeat du site : pas écoulés depuis PLAY (avec la fraction) */
+static volatile u32 n_audio, n_event;    /* (diagnostic) */
+static volatile int peak;
 static volatile u16 trig_mask;         /* sons partis depuis la dernière image (pour l'écran et les LED) */
 static volatile int trig_last = -1;
 static int dirty_pat, dirty_cfg;
@@ -105,6 +107,7 @@ static void audio(short *l, short *r, unsigned int n)
     unsigned int i;
     int s;
     float spstep = 44100.0f * 60.0f / ((float)bpm * 4.0f), off = spstep * (1.0f + (float)swing / 100.0f);
+    n_audio++;
     for (i = 0; i < n; i++) {
         float x = 0.0f;
         if (playing) {
@@ -152,6 +155,7 @@ static void audio(short *l, short *r, unsigned int n)
             click_env *= 0.9985f;
         }
         x *= 0.8f;
+        if (x > (float)peak) peak = (int)x;
         if (x > 32000.0f) x = 32000.0f;
         if (x < -32000.0f) x = -32000.0f;
         l[i] = r[i] = (short)x;
@@ -481,6 +485,7 @@ static void press(u8 c, int down)
 }
 static void event(unsigned int kind, unsigned int a, unsigned int b)
 {
+    n_event++;
     if (kind == PGI_EV_BUTTON && a == 10u && b != 2u)
         shift_held = b == 0u;
     if (kind == PGI_EV_PAD && a < 160u && b != 2u) {
@@ -749,6 +754,27 @@ static const char *bands[16] = {"BPM", b_bpm, "PAT", b_pat, "SON", b_snd, "SWG",
                                 "A", b_a, "B", b_b, 0, 0, 0, 0};
 static void band_num(char *o, int v) { int p = put_u(o, 0, v); o[p] = 0; }
 
+/* ---------------- diagnostic (02/12) : /Guests/PO12/diag.txt toutes les 2 s si /Guests/PO12/diag.on existe ---------------- */
+static u32 n_tick, n_draw, diag_on = 2, diag_ms;
+static void diag(u32 now)
+{
+    int p = 0;
+    if (diag_on == 2) diag_on = host->file_read("diag.on", fbuf, 4) >= 0;
+    if (!diag_on || now - diag_ms < 2000u) return;
+    diag_ms = now;
+    p = put_s(fbuf, p, "ms "); p = put_u(fbuf, p, (int)now);
+    p = put_s(fbuf, p, "\ntick "); p = put_u(fbuf, p, (int)n_tick);
+    p = put_s(fbuf, p, "\naudio "); p = put_u(fbuf, p, (int)n_audio);
+    p = put_s(fbuf, p, "\nevent "); p = put_u(fbuf, p, (int)n_event);
+    p = put_s(fbuf, p, "\ndraw "); p = put_u(fbuf, p, (int)n_draw);
+    p = put_s(fbuf, p, "\nplaying "); p = put_u(fbuf, p, playing);
+    p = put_s(fbuf, p, "\nstep "); p = put_u(fbuf, p, step);
+    p = put_s(fbuf, p, "\npeak "); p = put_u(fbuf, p, peak);
+    p = put_s(fbuf, p, "\nbpm "); p = put_u(fbuf, p, bpm);
+    fbuf[p++] = '\n';
+    host->file_write("diag.txt", fbuf, (u32)p);
+}
+
 /* ---------------- init, boucle ---------------- */
 static int loaded;
 static u32 last_led, last_draw;
@@ -767,6 +793,7 @@ static void init(const struct pgi_host *h)
 static void tick(void)
 {
     u32 now = host->millis();
+    n_tick++;
     if (!loaded) {                       /* (fichiers : boucle principale seulement) */
         loaded = 1;
         map_load();
@@ -802,7 +829,9 @@ static void tick(void)
         if (pitch[sel_snd] < 0) { b_a[0] = '-'; band_num(b_a + 1, (int)-pitch[sel_snd]); }
         band_num(b_b, (int)(len[sel_snd] * 100.0f));
         draw(now);
+        n_draw++;
     }
+    diag(now);
 }
 
 PGI_GUEST_BANDS("PO12", init, audio, event, tick, bands);

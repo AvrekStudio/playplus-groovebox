@@ -26,3 +26,11 @@ TARGET=playplus-1.3.0-own scripts/test.sh vdev_own_po12
   site : modes, chiffres, 16 pas, icônes, machine à coudre (SpoolIndicator, SpoolFeeder, SpoolStamp, SpinningWheel,
   useSpoolAnimator), personnage (useFigureAnimator : kick, charleston, batterie, clap, cloche), indicateurs de
   pattern, bobines A / B, métronome. Seul écart : sans horloge, l'afficheur montre le tempo au lieu de l'heure.
+
+## Diagnostic sur la machine (02/12)
+
+PO12 est lié en SDRAM (0x81E00000, 2 Mo, comme LOOM et les invités Felucca) : en OCRAM (472 Ko sur 512),
+il n'avait ni image ni son sur la machine alors que le Play+ virtuel passait.
+Pour comprendre un nouveau souci : créer un fichier vide `/Guests/PO12/diag.on` sur la carte SD ;
+PO12 écrit alors toutes les 2 s `/Guests/PO12/diag.txt` (ms, nombre de tick / audio / event / draw,
+lecture, pas, crête audio, BPM).
