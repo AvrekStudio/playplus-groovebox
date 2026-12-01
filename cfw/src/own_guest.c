@@ -465,7 +465,7 @@ void og_eve_diag(struct own *s)
     static const u32 REG[10] = {0x302000u, 0x302004u, 0x302020u, 0x302054u, 0x302070u, 0x302094u, 0x30209Cu,
                                 0x3020D4u, 0x3020F8u, 0x3020FCu};
     static const char *const NM[10] = {"ID ", " FR ", " RST ", " SWP ", " PCLK ", " GPIO ", " GPX ", " PWM ", " RD ", " WR "};
-    char t[200];
+    char t[320];                                /* (ligne d'environ 240 caractères ; 200 débordait : plantage au virtuel) */
     u8 f[FILE_OBJ] __attribute__((aligned(4)));
     u8 v[32] __attribute__((aligned(4)));
     char *o = t;
