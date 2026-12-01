@@ -57,7 +57,7 @@ static volatile float beat_f;            /* currentBeat du site : pas écoulés 
 static volatile float step_pos, step_len = 1.0f;   /* échantillons depuis le dernier pas, durée de ce pas */
 static volatile u16 skip_next;         /* sons enregistrés en direct sur le pas suivant (déjà joués) */
 static volatile u32 n_audio, n_event;
-static u32 n_draw;    /* (diagnostic) */
+static u32 n_draw, t_init, t_first, t_max, t_draw_max;    /* (diagnostic, ms) */
 static volatile int peak;
 static volatile u16 trig_mask;         /* sons partis depuis la dernière image (pour l'écran et les LED) */
 static volatile int trig_last = -1;
@@ -1066,6 +1066,10 @@ static void diag(u32 now)
     p = put_s(fbuf, p, "\nstep "); p = put_u(fbuf, p, step);
     p = put_s(fbuf, p, "\npeak "); p = put_u(fbuf, p, peak);
     p = put_s(fbuf, p, "\nbpm "); p = put_u(fbuf, p, bpm);
+    p = put_s(fbuf, p, "\nt_init "); p = put_u(fbuf, p, (int)t_init);
+    p = put_s(fbuf, p, "\nt_first "); p = put_u(fbuf, p, (int)t_first);
+    p = put_s(fbuf, p, "\nt_max "); p = put_u(fbuf, p, (int)t_max);
+    p = put_s(fbuf, p, "\nt_draw_max "); p = put_u(fbuf, p, (int)t_draw_max);
     {   /* (01/12) l'état de l'écran côté Avrek OS, lu (sans écrire) dans struct own : son adresse est le premier mot de
          * cfw_ram (0x20002700) ; décalages de cfw/src/own.h en 0.10.2 (offsetof compilé pour la cible) */
         const volatile u32 *pp = (const volatile u32 *)0x20002700u;
@@ -1098,7 +1102,9 @@ static u32 last_led, last_draw;
 static void init(const struct pgi_host *h)
 {
     int s;
+    u32 t0;
     host = h;
+    t0 = host->millis();
     ext_clear();
     for (s = 0; s < 16; s++) { len[s] = 1.0f; svol[s] = 1.0f; pitch[s] = 0.0f; }
     /* le pattern de démonstration du site (usePattern : pattern1) */
@@ -1107,10 +1113,11 @@ static void init(const struct pgi_host *h)
         for (s = 0; s < 16; s++) if (D[s]) pat[0][s] = (u16)(1u << (D[s] - 1));
     }
     for (s = 0; s < 160; s++) led_now[s][0] = led_now[s][1] = led_now[s][2] = 1;   /* (tout réécrire au début) */
+    t_init = host->millis() - t0;
 }
 static void tick(void)
 {
-    u32 now = host->millis();
+    u32 now = host->millis(), first = !loaded;
     n_tick++;
     if (!loaded) {                       /* (fichiers : boucle principale seulement) */
         loaded = 1;
@@ -1149,8 +1156,9 @@ static void tick(void)
         band_num(b_b, (int)(len[sel_snd] * 100.0f));
         band_num(b_vol, master);
         { int f = fx_cur(); if (f) band_num(b_fx, f); else b_fx[0] = '-', b_fx[1] = 0; }
-        draw(now);
+        { u32 t1 = host->millis(); draw(now); t1 = host->millis() - t1; if (t1 > t_draw_max) t_draw_max = t1; }
     }
+    { u32 d = host->millis() - now; if (first) t_first = d; else if (d > t_max) t_max = d; }
     diag(now);
 }
 
