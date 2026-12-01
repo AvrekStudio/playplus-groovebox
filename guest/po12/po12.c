@@ -847,6 +847,30 @@ extern const short po_lcd_seg[][5];
 extern const int po_lcd_nseg;
 #define NSEG 141
 #define RGB(r, g, b) (u16)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3))
+/* (01/12) /Guests/PO12/couleurs.txt : 3 couleurs RRGGBB (fond, segment éteint, segment allumé), sinon le thème sombre.
+ * Attention : un fond clair fait décrocher la dalle du Play+ (écran noir). */
+static u16 col_user[3] = {RGB(20, 20, 18), RGB(45, 45, 40), RGB(235, 230, 200)};
+static void colors_load(void)       /* une couleur par ligne, « RRGGBB » ou « #RRGGBB » en début de ligne ; le reste ignoré */
+{
+    int n = host->file_read("couleurs.txt", fbuf, 512), i = 0, k = 0;
+    while (i < n && k < 3) {
+        u32 v = 0;
+        int d = 0;
+        while (i < n && (fbuf[i] == ' ' || fbuf[i] == '\t')) i++;
+        if (i < n && fbuf[i] == '#') i++;
+        while (i < n && d < 6) {
+            char c = fbuf[i];
+            int x = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+            if (x < 0) break;
+            v = v << 4 | (u32)x;
+            d++, i++;
+        }
+        if (d == 6 && (i >= n || fbuf[i] == '\r' || fbuf[i] == '\n' || fbuf[i] == ' ' || fbuf[i] == '\t'))
+            col_user[k++] = RGB((int)(v >> 16), (int)(v >> 8 & 255), (int)(v & 255));
+        while (i < n && fbuf[i] != '\n') i++;   /* ligne suivante (une ligne sans couleur ne compte pas) */
+        i++;
+    }
+}
 static u8 seg_on[NSEG + 2];
 static u16 fb_bss[240 * 240];
 /* (01/12, essai A) une 2e image dans .data : une adresse basse de la zone (juste après le code), comme la LXR */
@@ -1006,9 +1030,9 @@ static void draw(u32 now)
      * instant puis noir. Confirmé sur la machine : une image claire sur tout l'écran fait décrocher la dalle
      * (l'alimentation ne suit pas). D'où le thème sombre par défaut (fond presque noir, segments clairs) ; test.txt
      * M : beige à moitié, B : le beige d'origine (noir sur la machine). */
-    const u16 BEIGE = t_theme == 1 ? RGB(20, 20, 18) : t_theme == 2 ? RGB(122, 122, 110) : RGB(245, 245, 220);
-    const u16 GHOST = t_theme == 1 ? RGB(45, 45, 40) : t_theme == 2 ? RGB(105, 105, 100) : RGB(210, 210, 200);
-    const u16 INK = t_theme == 1 ? RGB(235, 230, 200) : RGB(24, 24, 22);
+    const u16 BEIGE = t_theme == 1 ? col_user[0] : t_theme == 2 ? RGB(122, 122, 110) : RGB(245, 245, 220);
+    const u16 GHOST = t_theme == 1 ? col_user[1] : t_theme == 2 ? RGB(105, 105, 100) : RGB(210, 210, 200);
+    const u16 INK = t_theme == 1 ? col_user[2] : RGB(24, 24, 22);
     int y0, i, x, y;
     static u8 prev[NSEG + 2], first = 1;
     static u32 full_ms, nonce;
@@ -1151,6 +1175,7 @@ static void tick(void)
                 if (c == 'B' || c == 'b') t_theme = 0;
             }
         }
+        colors_load();
         map_load();
         pat_load();
         cfg_load();
