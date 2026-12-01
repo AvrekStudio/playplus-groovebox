@@ -57,7 +57,7 @@ static volatile float beat_f;            /* currentBeat du site : pas écoulés 
 static volatile float step_pos, step_len = 1.0f;   /* échantillons depuis le dernier pas, durée de ce pas */
 static volatile u16 skip_next;         /* sons enregistrés en direct sur le pas suivant (déjà joués) */
 static volatile u32 n_audio, n_event;
-static int t_noled, t_nofile, t_red, t_noscr, t_alt, t_nonce, t_theme;   /* t_theme : 1 sombre (D), 2 beige à moitié (M) */   /* (01/12) essais : /Guests/PO12/test.txt, lettres L F R N */
+static int t_noled, t_nofile, t_red, t_noscr, t_alt, t_nonce, t_theme = 1;   /* t_theme : 1 sombre (défaut), 2 beige à moitié (M), 0 beige (B) */   /* (01/12) essais : /Guests/PO12/test.txt, lettres L F R N */
 static u32 n_draw, t_init, t_first, t_max, t_draw_max;    /* (diagnostic, ms) */
 static volatile int peak;
 static volatile u16 trig_mask;         /* sons partis depuis la dernière image (pour l'écran et les LED) */
@@ -1003,8 +1003,9 @@ static void draw(u32 now)
 {
     /* (01/12 soir) la liste d'affichage de l'écran est la même que celle de LOOM, l'image beige est bien dans sa
      * mémoire, et pourtant l'écran reste noir ; LOOM, LXR (fonds sombres) marchent, une image rouge unie s'affiche un
-     * instant puis noir. Piste : une image claire sur tout l'écran fait décrocher la dalle. Essais : D sombre, M beige
-     * à moitié. */
+     * instant puis noir. Confirmé sur la machine : une image claire sur tout l'écran fait décrocher la dalle
+     * (l'alimentation ne suit pas). D'où le thème sombre par défaut (fond presque noir, segments clairs) ; test.txt
+     * M : beige à moitié, B : le beige d'origine (noir sur la machine). */
     const u16 BEIGE = t_theme == 1 ? RGB(20, 20, 18) : t_theme == 2 ? RGB(122, 122, 110) : RGB(245, 245, 220);
     const u16 GHOST = t_theme == 1 ? RGB(45, 45, 40) : t_theme == 2 ? RGB(105, 105, 100) : RGB(210, 210, 200);
     const u16 INK = t_theme == 1 ? RGB(235, 230, 200) : RGB(24, 24, 22);
@@ -1147,6 +1148,7 @@ static void tick(void)
                 if (c == 'U' || c == 'u') t_nonce = 1;
                 if (c == 'D' || c == 'd') t_theme = 1;
                 if (c == 'M' || c == 'm') t_theme = 2;
+                if (c == 'B' || c == 'b') t_theme = 0;
             }
         }
         map_load();
