@@ -47,8 +47,13 @@ def main():
         for ln in js.encode('utf-8').split(b'\n'):
             f.write('"' + ''.join(chr(c) if 32 <= c < 127 and c not in (34, 92) else '\\%03o' % c for c in ln) + '\\n"\n')
         f.write(';\n')
+    # le LCD du site, segment par segment (lcd/capture.py : Chrome sur le site compilé ; lcd/compose.py : le carré)
+    cap = os.path.join(bdir, 'lcd_capture')
+    if not os.path.exists(os.path.join(cap, 'segments.json')):
+        subprocess.run([sys.executable, os.path.join(HERE, 'lcd', 'capture.py'), cap], check=True)
+    subprocess.run([sys.executable, os.path.join(HERE, 'lcd', 'compose.py'), cap, os.path.join(bdir, 'lcd.c')], check=True)
     build.build(os.path.join(HERE, 'po12.pgi'), [os.path.join(HERE, 'po12.c'), os.path.join(bdir, 'sons.c'),
-                                                os.path.join(bdir, 'carte.c')])
+                                                os.path.join(bdir, 'carte.c'), os.path.join(bdir, 'lcd.c')])
 
 
 if __name__ == '__main__':
