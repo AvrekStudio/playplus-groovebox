@@ -7,6 +7,8 @@ les plus récentes sont en bas.
 
 ## État actuel (à tenir à jour)
 
+- **01/12, soir : PO12** (`guest/po12`), un PO-12 d'après ulnd/po-12 (MIT), invité natif réécrit en C, câblé par le
+  JSON du propriétaire (`docs/correspondance/po12.json`). `vdev_own_po12` 7/7. Pas encore sur la machine.
 - **01/12 : Avrek OS 0.10.2** : « Valeurs de debug : masquees » vide maintenant les bandes entières (sauf les cases
   de LOOM). **0.10.1 :** Menu d'allumage : jusqu'à 40 invités (16 avant : au-delà, les suivants dans l'ordre du
   dossier manquaient, d'où FM1SID absent sur la carte du propriétaire), triés par ordre alphabétique ; nouveau réglage
@@ -1567,3 +1569,11 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
 
 - Retour machine sur 0.10.1 : avec « masquees », du texte restait (les noms des potards, gardés exprès). Le
   propriétaire voulait les bandes vides : plus aucune paire, sauf les cases de droite de LOOM (de vrais réglages).
+
+### 01/12/2026 (soir) — PO12
+
+- La page de câblage gagne un appareil non FM-1 : le PO-12, sur la capture du site (reconstruit en local depuis
+  ulnd/po-12 : le site en ligne est hors d'atteinte d'ici), contrôles aux positions des éléments de la page, 10
+  combinaisons proposées pour le portage. Le propriétaire a fait le câblage.
+- `guest/po12/po12.c` : invité natif (pas de firmware FM-1 derrière), qui lit ce câblage (même format JSON que les
+  autres, `map.json` sur la carte prioritaire). Patterns au format JSON du site.
