@@ -1585,3 +1585,15 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   segment par segment dans Chrome (site compilé en local, minuteries figées), recomposé en carré, et allumé par
   po12.c avec les règles des composants du site. Piège : l'hôte garde le pointeur de l'image et lit plus tard
   (og_flush) : une image entière (240 x 240) est nécessaire, pas des tranches.
+
+## 01/12/2026 — PO12 : ni image ni son sur la machine
+
+- Constat (machine) : PO12 chargé depuis le menu, écran sans image, aucun son. Le Play+ virtuel passait 7/7.
+- Cause probable : PO12 était lié en OCRAM (0x20200000), 472 Ko sur 512 : le plus gros invité OCRAM jamais
+  chargé. Le vide de l'OCRAM n'a été mesuré que sur le Play+ virtuel (entrée du 25/11) ; sur la machine,
+  l'officiel en utilise peut-être une partie, ou les grosses données y tombent mal.
+- Correctif : `build_po12.py` lie maintenant en SDRAM à 0x81E00000 (`guest/loom/loom.ld`, comme LOOM et
+  Felucca, déjà validés sur la machine). Image 294 Ko, mémoire totale 478 Ko sur 2 Mo.
+- Ajout d'un diagnostic à la demande (`/Guests/PO12/diag.on` → `diag.txt` toutes les 2 s : compteurs
+  tick / audio / event / draw, crête audio), pour trancher vite si le souci persiste.
+- `vdev_own_po12` : 7/7.

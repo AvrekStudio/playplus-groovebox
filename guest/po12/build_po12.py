@@ -52,8 +52,32 @@ def main():
     if not os.path.exists(os.path.join(cap, 'segments.json')):
         subprocess.run([sys.executable, os.path.join(HERE, 'lcd', 'capture.py'), cap], check=True)
     subprocess.run([sys.executable, os.path.join(HERE, 'lcd', 'compose.py'), cap, os.path.join(bdir, 'lcd.c')], check=True)
-    build.build(os.path.join(HERE, 'po12.pgi'), [os.path.join(HERE, 'po12.c'), os.path.join(bdir, 'sons.c'),
-                                                os.path.join(bdir, 'carte.c'), os.path.join(bdir, 'lcd.c')])
+    link_sdram(os.path.join(HERE, 'po12.pgi'), [os.path.join(HERE, 'po12.c'), os.path.join(bdir, 'sons.c'),
+                                                os.path.join(bdir, 'carte.c'), os.path.join(bdir, 'lcd.c')], bdir)
+
+
+def link_sdram(out, sources, bdir):
+    """(02/12) lié en SDRAM 2 Mo à 0x81E00000 (guest/loom/loom.ld), comme les invités Felucca qui tournent sur la
+    machine : en OCRAM (472 Ko sur 512), PO12 n'avait ni image ni son sur la machine (au virtuel, tout allait)."""
+    import struct
+    objs = []
+    for src in list(sources) + [os.path.join(HERE, '..', 'sdk', 'mini_libc.c')]:
+        o = os.path.join(bdir, os.path.basename(src) + '.o')
+        subprocess.run(['clang'] + build.CFLAGS + ['-DPGI_GUEST_BASE=PGI_SDRAM_BASE', '-c', src, '-o', o], check=True)
+        objs.append(o)
+    elf = os.path.join(bdir, 'po12.elf')
+    subprocess.run(['ld.lld', '-T', os.path.join(HERE, '..', 'loom', 'loom.ld'), '--gc-sections', '-e', 'pgi_header',
+                    '-u', 'pgi_header', '-o', elf] + objs, check=True)
+    subprocess.run(['llvm-objcopy', '-O', 'binary', '--only-section=.text', '--only-section=.data', elf, out], check=True)
+    img = open(out, 'rb').read()
+    magic, abi, image_end, bss_end = struct.unpack_from('<4I', img, 0)
+    base, = struct.unpack_from('<I', img, 48)
+    if 0 < image_end - base - len(img) < 8:
+        img += bytes(image_end - base - len(img))
+        open(out, 'wb').write(img)
+    if magic != 0x31494750 or base != 0x81E00000 or image_end != base + len(img) or bss_end > base + 0x1FE000:
+        raise SystemExit('image incohérente : %#x %#x %#x %#x' % (magic, base, image_end, bss_end))
+    print('%s : %d o, mémoire totale %d o / %d (SDRAM %#x)' % (out, len(img), bss_end - base, 0x1FE000, base))
 
 
 if __name__ == '__main__':
