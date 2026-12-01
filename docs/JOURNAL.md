@@ -1655,3 +1655,13 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   `opt_dbg_off` (les décalages lus par le diagnostic de PO12 ne bougent pas).
 - Tests mis à jour (une entrée de plus, /avrek.txt sur 4 caractères) : vdev_own_debug 9/9 (réglage → dma_off 0),
   vdev_own_touch 5/5, vdev_own_chip 11/11, vdev_own_maj 8/8.
+
+## 01/12/2026 (21 h) — PO12 : l'affichage est aléatoire
+
+- 0.10.4 + dma.on : noir (diag : h_dma_off 0, h_dma_chk 4, h_bitmap 1 : le DMA marche, l'image est en RAM_G). Retour
+  à 0.10.3 sans dma.on ni test.txt : noir aussi. L'image vue « avec dma.on » à 20 h était donc un coup de chance :
+  la panne est intermittente (une course, pas le DMA, pas 0.10.4).
+- Branche `wip/eve-diag` (pas fusionnée) : 0.10.5, Avrek OS relit les registres de l'EVE (REG_ID, FRAMES, PWM,
+  CMD_READ / WRITE (faute du coprocesseur), GPIO, début de RAM_DL et de l'image) dans /Guests/eve.txt si
+  /Guests/eve.on existe. **Plante au virtuel** (instruction illisible en 0x60180a0c pendant vdev_own_po12) : à
+  comprendre avant de le donner (pile ? relevé pendant une transaction de l'écran ?).
