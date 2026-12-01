@@ -123,6 +123,7 @@ struct own {
     u8 pl_last;                         /* (0.7.8) le dernier dossier de pool choisi */
     u32 pl_ms, pl_chk;
     u8 pv_susp;                         /* (0.7.3) chroma en retrait : Polyend montre une autre page de pads (Patterns...) */
+    u32 eve_diag, eve_ms, eve_n;        /* (0.10.5) /Guests/eve.on : registres de l'écran dans /Guests/eve.txt (og_eve_diag) */
 };
 
 /* Menu d'allumage : n invités (*.pgi de /Guests), puis « Boucle de test », puis « Play+ d'origine ». */
@@ -153,6 +154,7 @@ const struct pgi_header *og_pgi(struct own *s);
 void og_event(struct own *s, u32 kind, u32 a, u32 b);
 void og_tick(struct own *s);
 void og_flush(struct own *s);
+void og_eve_diag(struct own *s);
 void og_unload(struct own *s);         /* boucle : arrête l'invité (son, image), sans redémarrer */
 void og_dma_wait(struct own *s);        /* attend la fin de l'envoi d'image (avant un autre accès à l'écran) */            /* boucle : envoie une tranche des rangées modifiées */
 void og_audio(struct own *s, s16 *l, s16 *r);   /* sous interruption */

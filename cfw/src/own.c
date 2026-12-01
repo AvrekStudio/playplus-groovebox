@@ -838,6 +838,7 @@ void cfw_own_main(void *unused)
         if (og_pgi(s)) {
             og_tick(s);
             og_flush(s);
+            og_eve_diag(s);             /* (0.10.5) /Guests/eve.on */
             if (fw_millis - s->bands_ms >= 250) {       /* bandes latérales et charge : 4 fois par seconde */
                 s->bands_ms = fw_millis;
                 s->dirty = 1;
