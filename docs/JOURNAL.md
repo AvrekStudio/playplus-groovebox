@@ -1624,3 +1624,6 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   LXR s'affichent avec le même firmware ; Shift + clic depuis PO12 a planté la machine. Donc l'écran entier décroche
   avec PO12 (comme la LXR du 30/11 : boucle bloquée au départ ?). diag.txt mesure maintenant t_init, t_first (1er
   tick : fichiers), t_max, t_draw_max.
+- (19 h 15) diag : t_init 1, t_first 28, t_max 92, t_draw_max 5 ms : pas de boucle bloquée. Pas trouvé.
+  Essais par /Guests/PO12/test.txt (lettres) : N jamais d'image (host->screen jamais appelé), R image rouge unie,
+  L sans LED, F sans écriture de fichiers.
