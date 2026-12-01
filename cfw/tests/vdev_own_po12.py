@@ -54,6 +54,7 @@ def main():
     subprocess.run(['mmd', '-i', img, '::/Guests'], env=env, capture_output=True)
     subprocess.run(['mdeltree', '-i', img, '::/Guests/PO12'], env=env, capture_output=True)
     sd_put(img, '/Guests/PO12.pgi', open(pgi, 'rb').read())
+    sd_put(img, '/Guests/eve.on', b'')                    # (0.10.5) le diagnostic de l'écran
     s = open_device(sys.argv[1])
     vp = s.vp
     hle.enable_audio(vp)
@@ -78,6 +79,11 @@ def main():
     vp.eve.cmd_log.clear()
     s.run_ms(1200)
     t = texts(vp)
+    s.run_ms(2500)
+    r = subprocess.run(['mtype', '-i', img, '::/Guests/eve.txt'], capture_output=True, env=env)
+    check('(0.10.5) /Guests/eve.on : /Guests/eve.txt (registres de l\'écran) écrit', r.returncode == 0 and b' RD ' in r.stdout,
+          repr(r.stdout[:300]))
+    print(r.stdout.decode(errors='replace')[:400])
     check('bandes : BPM 80', 'BPM' in t and '80' in t, str(sorted(set(t)))[:200])
     s.vp.eve.screenshot(os.path.join(d, 'own_po12_1_lcd.png'), 2)
 

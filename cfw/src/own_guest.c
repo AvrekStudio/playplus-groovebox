@@ -455,6 +455,62 @@ static u32 next_run(struct own *s, u32 *y0)
     return n;
 }
 
+/* (0.10.5) Diagnostic de l'écran sur la machine (écran noir de PO12, 01/12) : si /Guests/eve.on existe, toutes les
+ * 2 s, hors envoi eDMA, les registres de l'EVE (BT81x, adresses de la fiche : REG_ID 0x302000, FRAMES 0x302004,
+ * CPURESET 0x302020, DLSWAP 0x302054, PCLK 0x302070, GPIO 0x302094, GPIOX 0x30209C, PWM_DUTY 0x3020D4, CMD_READ
+ * 0x3020F8 (0xFFF = faute du coprocesseur), CMD_WRITE 0x3020FC), les 8 premiers mots de RAM_DL (0x300000) et le
+ * début de l'image en RAM_G, écrits dans /Guests/eve.txt (le dernier relevé ; 40 au plus). */
+void og_eve_diag(struct own *s)
+{
+    static const u32 REG[10] = {0x302000u, 0x302004u, 0x302020u, 0x302054u, 0x302070u, 0x302094u, 0x30209Cu,
+                                0x3020D4u, 0x3020F8u, 0x3020FCu};
+    static const char *const NM[10] = {"ID ", " FR ", " RST ", " SWP ", " PCLK ", " GPIO ", " GPX ", " PWM ", " RD ", " WR "};
+    char t[320];                                /* (ligne d'environ 240 caractères ; 200 débordait : plantage au virtuel) */
+    u8 f[FILE_OBJ] __attribute__((aligned(4)));
+    u8 v[32] __attribute__((aligned(4)));
+    char *o = t;
+    u32 k;
+    if (s->eve_diag == 0) {                     /* première fois : le fichier décide */
+        zero(f, FILE_OBJ);
+        s->eve_diag = fw_file_open(f, "/Guests/eve.on", FA_READ) ? 1 : 2;
+        if (s->eve_diag == 1)
+            fw_file_close(f);
+        s->eve_ms = fw_millis;
+    }
+    if (s->eve_diag != 1 || s->dma_busy || fw_millis - s->eve_ms < 2000u || s->eve_n >= 40)
+        return;
+    s->eve_ms = fw_millis;
+    s->eve_n++;
+    o = put_s(o, "t ");
+    o = put_x(o, fw_millis, 8);
+    o = put_s(o, " ");
+    for (k = 0; k < 10; k++) {
+        eve_read(REG[k], v, 4);
+        o = put_s(o, NM[k]);
+        o = put_x(o, (u32)v[0] | (u32)v[1] << 8 | (u32)v[2] << 16 | (u32)v[3] << 24, 8);
+    }
+    eve_read(0x300000u, v, 32);
+    o = put_s(o, " DL");
+    for (k = 0; k < 8; k++) {
+        o = put_s(o, " ");
+        o = put_x(o, (u32)v[4 * k] | (u32)v[4 * k + 1] << 8 | (u32)v[4 * k + 2] << 16 | (u32)v[4 * k + 3] << 24, 8);
+    }
+    {
+        volatile u32 a = 0xE2u;                 /* (calculé : 0xF01F0 ressemble à une adresse pour le vérificateur) */
+        eve_read((a << 12) + 120u * OG_W * 2u + 240u, v, 4);
+    }
+    o = put_s(o, " PX ");
+    o = put_x(o, (u32)v[0] | (u32)v[1] << 8, 4);
+    o = put_s(o, " F ");
+    o = put_x(o, s->frames, 8);
+    o = put_s(o, "\r\n");
+    zero(f, FILE_OBJ);
+    if (!fw_file_open(f, "/Guests/eve.txt", FA_WRITE_NEW))
+        return;
+    fw_file_write(f, t, (u32)(o - t));
+    fw_file_close(f);
+}
+
 void og_flush(struct own *s)
 {
     const unsigned short *px = (const unsigned short *)s->fb;
