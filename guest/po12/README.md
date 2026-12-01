@@ -34,3 +34,28 @@ il n'avait ni image ni son sur la machine alors que le Play+ virtuel passait.
 Pour comprendre un nouveau souci : créer un fichier vide `/Guests/PO12/diag.on` sur la carte SD ;
 PO12 écrit alors toutes les 2 s `/Guests/PO12/diag.txt` (ms, nombre de tick / audio / event / draw,
 lecture, pas, crête audio, BPM).
+
+## Fonctions (01/12, d'après le guide teenage engineering)
+
+| Geste | Effet |
+|---|---|
+| numéro seul | joue le son et le choisit (c'est lui que WRITE pose) |
+| SOUND + numéro | choisit le son sans le jouer |
+| WRITE (appui court) | mode écriture : un numéro pose le son choisi sur son pas, un 2e appui le retire |
+| WRITE tenu en lecture + numéros | enregistrement en direct (au pas le plus proche) |
+| WRITE tenu + A / B en lecture | verrou de hauteur / durée sur le pas en cours |
+| PATTERN + numéro | pattern (en lecture : à la fin du tour) ; plusieurs numéros : chaîne (16 au plus) |
+| WRITE + PATTERN + numéro | copie le pattern en cours vers ce numéro |
+| ✱ + PATTERN | efface le pattern en cours |
+| BPM | 80 → 120 → 140 |
+| BPM + A / BPM + B | swing / tempo 60..240 |
+| BPM + numéro | volume général 1..16 |
+| un pas tenu + BPM | re-trig du son choisi sur ce pas |
+| FX + numéro (tenus) | effet en direct ; en écriture, enregistré sur les pas |
+| FX seul | efface les effets du pattern |
+| potard 1 | volume général (par défaut si le câblage ne le place pas) |
+
+Effets : 1 basse fréquence d'échantillonnage, 2 distorsion, 3 bit crush, 4 delay, 5 passe-bas, 6 passe-bas balayé,
+7 passe-haut, 8 passe-haut balayé, 9 stutter 4, 10 stutter 3, 11 repeat 8, 12 repeat 6, 13 note shuffle, 14 feedback,
+15 parameter LFO, 16 vibrato. Pas repris : horloge, alarme, pile, synchro, multiplicateur de pas.
+Verrous, effets, re-trig et chaîne : `/Guests/PO12/po12x.bin`.

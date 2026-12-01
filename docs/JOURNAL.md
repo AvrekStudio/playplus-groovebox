@@ -1597,3 +1597,21 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
 - Ajout d'un diagnostic à la demande (`/Guests/PO12/diag.on` → `diag.txt` toutes les 2 s : compteurs
   tick / audio / event / draw, crête audio), pour trancher vite si le souci persiste.
 - `vdev_own_po12` : 7/7.
+
+## 01/12/2026 (soir) — PO12 : écran noir, fonctions du guide TE, volume (Avrek OS 0.10.3)
+
+- Retour machine (PO12 en SDRAM) : écran noir ; `diag.txt` : tick 5 M, audio 28 942, event 723, draw 2518, crête 46 713.
+  Donc l'invité tourne, reçoit les pads, dessine, et le son **sature** (crête > 32767).
+- Écran : l'hôte ne refait la liste d'affichage (og_draw) que si aucun envoi eDMA n'est en cours, or og_flush relançait
+  la suite de rangées dès la fin de la précédente : un invité qui change beaucoup de rangées garde l'eDMA occupé en
+  permanence. Le Play+ virtuel ne le voit pas (son eDMA finit tout de suite). Correctifs : og_flush cède la place à
+  og_draw quand une image est due (0.10.3) ; PO12 ne dessine et n'envoie plus que si un segment du LCD a changé.
+  **Hypothèse, pas prouvée** : le diagnostic lit maintenant aussi l'état de l'écran côté hôte (h_frames, h_bitmap,
+  h_dma_busy, h_pend..., struct own relue via cfw_ram, décalages de own.h en 0.10.2) pour trancher si ça reste noir.
+- Son : volume général (potard 1 = knob:0 par défaut, BPM + numéro 1..16), gain 0,55 x volume, écrêtage doux.
+- Fonctions refaites d'après teenage.engineering/guides/po-12 (voir guest/po12/README.md) : numéro = joue et choisit ;
+  SOUND / PATTERN tenus (plus de bascule) ; WRITE au relâché ; enregistrement en direct ; verrous A / B ; chaîne ;
+  copie WRITE + PATTERN ; ✱ + PATTERN efface ; BPM + A swing, BPM + B tempo 60..240 ; re-trig ; 16 effets FX.
+  Données en plus : `/Guests/PO12/po12x.bin`. Page de câblage : rôles PO-12 mis à jour.
+- `vdev_own_po12` 27/27 (état lu dans la mémoire de l'invité par les symboles de po12.elf), `vdev_own_loom` 58/58,
+  `vdev_own_debug` 7/7.
