@@ -57,7 +57,7 @@ static volatile float beat_f;            /* currentBeat du site : pas écoulés 
 static volatile float step_pos, step_len = 1.0f;   /* échantillons depuis le dernier pas, durée de ce pas */
 static volatile u16 skip_next;         /* sons enregistrés en direct sur le pas suivant (déjà joués) */
 static volatile u32 n_audio, n_event;
-static int t_noled, t_nofile, t_red, t_noscr;   /* (01/12) essais : /Guests/PO12/test.txt, lettres L F R N */
+static int t_noled, t_nofile, t_red, t_noscr, t_alt;   /* (01/12) essais : /Guests/PO12/test.txt, lettres L F R N */
 static u32 n_draw, t_init, t_first, t_max, t_draw_max;    /* (diagnostic, ms) */
 static volatile int peak;
 static volatile u16 trig_mask;         /* sons partis depuis la dernière image (pour l'écran et les LED) */
@@ -848,7 +848,10 @@ extern const int po_lcd_nseg;
 #define NSEG 141
 #define RGB(r, g, b) (u16)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3))
 static u8 seg_on[NSEG + 2];
-static u16 fb[240 * 240];               /* (l'hôte garde le pointeur et lit plus tard : une image entière) */
+static u16 fb_bss[240 * 240];
+/* (01/12, essai A) une 2e image dans .data : une adresse basse de la zone (juste après le code), comme la LXR */
+static u16 fb_data[240 * 240] = {1};
+static u16 *fb = fb_bss;               /* (l'hôte garde le pointeur et lit plus tard : une image entière) */
 
 /* le personnage : useFigureAnimator (drapeaux, minuteries par piste, durée = 60000 / 16 / bpm ms) */
 enum { F_KICK = 1, F_HH = 2, F_DRUM = 4, F_FDRUM = 8, F_CLAP = 16, F_FCLAP = 32, F_BELL1 = 64, F_BELL2 = 128 };
@@ -1070,7 +1073,7 @@ static void diag(u32 now)
     p = put_s(fbuf, p, "\nstep "); p = put_u(fbuf, p, step);
     p = put_s(fbuf, p, "\npeak "); p = put_u(fbuf, p, peak);
     p = put_s(fbuf, p, "\nbpm "); p = put_u(fbuf, p, bpm);
-    p = put_s(fbuf, p, "\ntest "); p = put_u(fbuf, p, t_noled * 1000 + t_nofile * 100 + t_red * 10 + t_noscr);
+    p = put_s(fbuf, p, "\ntest "); p = put_u(fbuf, p, t_alt * 10000 + t_noled * 1000 + t_nofile * 100 + t_red * 10 + t_noscr);
     p = put_s(fbuf, p, "\nt_init "); p = put_u(fbuf, p, (int)t_init);
     p = put_s(fbuf, p, "\nt_first "); p = put_u(fbuf, p, (int)t_first);
     p = put_s(fbuf, p, "\nt_max "); p = put_u(fbuf, p, (int)t_max);
@@ -1134,6 +1137,7 @@ static void tick(void)
                 if (c == 'F' || c == 'f') t_nofile = 1;
                 if (c == 'R' || c == 'r') t_red = 1;
                 if (c == 'N' || c == 'n') t_noscr = 1;
+                if (c == 'A' || c == 'a') { t_alt = 1; fb = fb_data; }
             }
         }
         map_load();
