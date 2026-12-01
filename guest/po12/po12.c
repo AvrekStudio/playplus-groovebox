@@ -44,12 +44,12 @@ static volatile int playing, step = -1;
 static int bpm = 80, swing;            /* swing 0..50 % */
 static float pitch[16], len[16], svol[16];
 static u8 held[NCTL], used[NCTL];      /* tenu (compte des contrôles du Play+), « déjà servi comme combinaison » */
-static int shift_held;
+static int shift_held, bpm_changed = 1;
+static volatile float beat_f;            /* currentBeat du site : pas écoulés depuis PLAY (avec la fraction) */
 static volatile u16 trig_mask;         /* sons partis depuis la dernière image (pour l'écran et les LED) */
 static volatile int trig_last = -1;
 static int dirty_pat, dirty_cfg;
-static u32 dirty_ms, msg_ms;
-static const char *msg;
+static u32 dirty_ms;
 static int audit = -1;
 static u32 audit_ms;
 
@@ -116,6 +116,7 @@ static void audio(short *l, short *r, unsigned int n)
                 pair_half = 2;
             }
             acc_pair += 1.0f;
+            beat_f += 1.0f / spstep;
             if (pair_half == 2 && acc_pair >= 2.0f * spstep) {
                 acc_pair -= 2.0f * spstep;
                 pair_half = 0;
@@ -160,12 +161,12 @@ static void audio(short *l, short *r, unsigned int n)
 /* ---------------- fichiers : patterns (JSON du site), réglages, câblage ---------------- */
 static char fbuf[65536];              /* (patterns.json pleins : 16 x 16 pas x 16 sons, environ 50 Ko) */
 
-static void pat_load(void)
+static int pat_load(void)
 {
     int n = host->file_read("patterns.json", fbuf, sizeof fbuf - 1), i, d = 0, pi = -1, pl = -1, key_note = 0;
     u16 tmp[16][16];
     if (n <= 0)
-        return;
+        return 0;
     fbuf[n] = 0;
     for (i = 0; i < 16; i++) {
         int k;
@@ -197,12 +198,13 @@ static void pat_load(void)
         }
     }
     if (pi != 15)
-        return;                          /* (16 patterns, comme le site les exige) */
+        return 0;                        /* (16 patterns, comme le site les exige) */
     for (i = 0; i < 16; i++) {
         int k;
         for (k = 0; k < 16; k++)
             pat[i][k] = tmp[i][k];
     }
+    return 1;
 }
 static int put_s(char *o, int p, const char *s) { while (*s) o[p++] = *s++; return p; }
 static int put_u(char *o, int p, int v)
@@ -367,19 +369,24 @@ static void map_load(void)
     if (n > 0) {
         fbuf[n] = 0;
         map_parse(fbuf, n);
-        msg = "MAP SD";
     } else
         map_parse(po_map_default, strlen_(po_map_default));
 }
 
 /* ---------------- la logique du PO ---------------- */
-static void say(const char *m) { msg = m; msg_ms = host->millis(); }
+static u32 icon_ok_until, icon_fail_until;
+static void say(int ok) { u32 t = host->millis() + 1000u; if (ok) icon_ok_until = t; else icon_fail_until = t; }   /* (icônes réussite / échec du LCD) */
 static void touch_pat(void) { dirty_pat = 1; dirty_ms = host->millis(); }
 static void touch_cfg(void) { dirty_cfg = 1; dirty_ms = host->millis(); }
+static u32 q_until_set, q_t0_set;
+static int q_show_set = -2;
 static void choose_pattern(int p)
 {
-    if (playing) queued = p;             /* en lecture : à la fin du tour */
-    else { cur_pat = p; queued = -1; step = -1; }
+    if (playing) { queued = p; q_show_set = p; }   /* en lecture : à la fin du tour */
+    else {                               /* à l'arrêt : tout de suite, le LCD montre l'attente un moment (60000 / bpm ms) */
+        cur_pat = p; queued = -1; step = -1;
+        q_show_set = p; q_t0_set = host->millis(); q_until_set = q_t0_set + (u32)(60000 / bpm);
+    }
     touch_cfg();
 }
 static void ctl_down(int c)
@@ -390,7 +397,7 @@ static void ctl_down(int c)
         else if (mode == 2 || held[C_PATTERN]) { choose_pattern(c); mode = 0; used[C_PATTERN] = 1; }
         else if (mode == 3) {
             for (k = 0; k < 16; k++) pat[c][k] = pat[copy_src][k];
-            mode = 0; touch_pat(); say("COLLE");
+            mode = 0; touch_pat(); say(1);
         } else if (write_on) {
             pat[cur_pat][c] ^= (u16)(1u << sel_snd);
             touch_pat();
@@ -404,33 +411,33 @@ static void ctl_down(int c)
         if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; audit = 0; audit_ms = 0; break; }
         mode = mode == 1 ? 0 : 1; used[C_SOUND] = 0; break;
     case C_PATTERN:
-        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; copy_src = cur_pat; mode = 3; say("COPIE"); break; }
+        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; copy_src = cur_pat; mode = 3; say(1); break; }
         mode = mode == 2 ? 0 : 2; used[C_PATTERN] = 0; break;
     case C_BPM:
         if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; metro ^= 1; touch_cfg(); used[C_BPM] = 1; break; }
         used[C_BPM] = 0; break;          /* (le changement : au relâché, s'il n'a pas servi avec A ou B) */
     case C_PLAY:
-        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; pat_save(); cfg_save(); dirty_pat = dirty_cfg = 0; say("SAUVE"); break; }
+        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; pat_save(); cfg_save(); dirty_pat = dirty_cfg = 0; say(1); break; }
         playing = !playing;
-        if (playing) { step = -1; acc_pair = 0.0f; pair_half = 0; }
+        if (playing) { step = -1; acc_pair = 0.0f; pair_half = 0; beat_f = 0.0f; }
         else step = -1;
         break;
     case C_WRITE:
-        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; pat_load(); cfg_load(); say("CHARGE"); break; }
+        if (held[C_SPECIAL]) { used[C_SPECIAL] = 1; say(pat_load()); cfg_load(); break; }
         if (held[C_PATTERN]) { used[C_PATTERN] = 1; mode = 0; goto clrpat; }
         if (held[C_SOUND]) { used[C_SOUND] = 1; mode = 0; goto clrsnd; }
         write_on ^= 1; break;
     case C_CLRPAT:
     clrpat:
         for (k = 0; k < 16; k++) pat[cur_pat][k] = 0;
-        touch_pat(); say("EFFACE"); break;
+        touch_pat(); say(1); break;
     case C_CLRSND:
     clrsnd:
         for (k = 0; k < 16; k++) pat[cur_pat][k] &= (u16)~(1u << sel_snd);
-        touch_pat(); say("SON RETIRE"); break;
-    case C_SAVE: pat_save(); cfg_save(); dirty_pat = dirty_cfg = 0; say("SAUVE"); break;
-    case C_LOAD: pat_load(); cfg_load(); say("CHARGE"); break;
-    case C_COPY: copy_src = cur_pat; mode = 3; say("COPIE"); break;
+        touch_pat(); say(1); break;
+    case C_SAVE: pat_save(); cfg_save(); dirty_pat = dirty_cfg = 0; say(1); break;
+    case C_LOAD: say(pat_load()); cfg_load(); break;
+    case C_COPY: copy_src = cur_pat; mode = 3; say(1); break;
     case C_METRO: metro ^= 1; touch_cfg(); break;
     case C_AUDIT: audit = 0; audit_ms = 0; break;
     default: break;
@@ -442,6 +449,7 @@ static void ctl_up(int c)
     if (c == C_PATTERN && used[C_PATTERN] && mode == 2) mode = 0;
     if (c == C_BPM && !used[C_BPM]) {    /* useBPM : 80 -> 120 -> 140 -> 80 */
         bpm = bpm < 120 ? 120 : bpm < 140 ? 140 : 80;
+        bpm_changed = 1;
         touch_cfg();
     }
 }
@@ -454,7 +462,7 @@ static void ctl_turn(int c, int n)
     switch (c) {
     case C_KA: pitch[sel_snd] = clampf(pitch[sel_snd] + 0.25f * (float)n, -12.0f, 12.0f); break;
     case C_KB: len[sel_snd] = clampf(len[sel_snd] + 0.01f * (float)n, 0.05f, 1.0f); break;
-    case C_TEMPO: bpm += n; bpm = bpm < 30 ? 30 : bpm > 300 ? 300 : bpm; break;
+    case C_TEMPO: bpm += n; bpm = bpm < 30 ? 30 : bpm > 300 ? 300 : bpm; bpm_changed = 1; break;
     case C_SWING: swing += n; swing = swing < 0 ? 0 : swing > 50 ? 50 : swing; break;
     case C_SVOL: svol[sel_snd] = clampf(svol[sel_snd] + 0.02f * (float)n, 0.0f, 1.5f); break;
     default: return;
@@ -541,148 +549,196 @@ static void leds(u32 now)
     for (i = 0; i < 160; i++) led(i, want[i][0], want[i][1], want[i][2]);
 }
 
-/* ---------------- l'écran : un LCD façon PO, dessiné à nous ---------------- */
-static u16 fb[240 * 240];
+/* ---------------- l'écran : le LCD de po-12 web, segment par segment ----------------
+ * Les dessins sont ceux du site (src/components/LCD, SVG), capturés et recomposés dans le carré par lcd/capture.py et
+ * lcd/compose.py (build/lcd.c) : un fond (le dessin fixe), puis 141 segments, chacun gris clair éteint (« hidden ») ou
+ * presque noir allumé (« visible »), et le métronome (2 masques). Ce qui suit décide quels segments sont allumés,
+ * comme les composants du site (les numéros = l'ordre des segments dans la page, segments.json) :
+ *   0-2 modes HIP-HOP / DISCO / TECHNO (MetronomeAndMode) ; 3 le « 1 » partiel, 4-24 trois chiffres de 7 segments,
+ *   25 AM, 26 PM (TimeBox, ClockDigit) ; 27-42 les 16 pas (BottomBeatIndicator) ; 43-46 lecture, écriture, échec,
+ *   réussite (icons) ; 47-50 SpoolIndicator, 51-58 SpoolFeeder, 59-62 les bobines (useSpoolAnimator), 63-64 le pied
+ *   haut / bas (SpoolStamp), 65-66 les éclairs (éteints sur le site), 67-68 la roue paire / impaire (SpinningWheel) ;
+ *   69-94 le personnage (CoolFigure, useFigureAnimator) ; 95-124 les 4 indicateurs de pattern (PatternIndicators) ;
+ *   125-132 bobine B niveaux 1-8, 133-140 bobine A (ABSoundTumblers) ; 141-142 le métronome (retourné, droit). */
+extern const unsigned char po_lcd_static[], po_lcd_mask[];
+extern const short po_lcd_seg[][5];
+extern const int po_lcd_nseg;
+#define NSEG 141
 #define RGB(r, g, b) (u16)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3))
-#define BG RGB(214, 218, 196)
-#define INK RGB(22, 24, 18)
-#define GHOST RGB(192, 197, 175)
-static void rect(int x, int y, int w, int h, u16 c)
+static u8 seg_on[NSEG + 2];
+static u16 fb[240 * 240];               /* (l'hôte garde le pointeur et lit plus tard : une image entière) */
+
+/* le personnage : useFigureAnimator (drapeaux, minuteries par piste, durée = 60000 / 16 / bpm ms) */
+enum { F_KICK = 1, F_HH = 2, F_DRUM = 4, F_FDRUM = 8, F_CLAP = 16, F_FCLAP = 32, F_BELL1 = 64, F_BELL2 = 128 };
+static u32 fig;
+struct ftimer { u32 at; u8 track, kind; };    /* kind : 0 fin batterie, 1 fin clap, 2 fin charleston, 3 fin kick, 4 cloche bascule, 5 cloche fin */
+static struct ftimer ft[24];
+static int nft;
+static void ft_clear(int track) { int i, j = 0; for (i = 0; i < nft; i++) if (ft[i].track != track) ft[j++] = ft[i]; nft = j; }
+static void ft_add(int track, int kind, u32 at) { if (nft < 24) { ft[nft].at = at; ft[nft].track = (u8)track; ft[nft].kind = (u8)kind; nft++; } }
+static int switching(u32 now);
+static void fig_sounds(u32 mask, u32 now)       /* interpretSounds : bit s = son s + 1 */
 {
-    int i, j;
-    for (j = y; j < y + h; j++)
-        if (j >= 0 && j < 240)
-            for (i = x; i < x + w; i++)
-                if (i >= 0 && i < 240) fb[j * 240 + i] = c;
+    u32 iv = (u32)(60000 / 16 / bpm), bi = iv / 2;
+    if (!mask || switching(now)) return;
+    if (mask & ((1u << 3) | (1u << 6) | (1u << 7) | (1u << 12) | (1u << 13))) {    /* cloche : 4, 7, 8, 13, 14 */
+        ft_clear(0); fig = (fig | F_BELL1) & ~(u32)F_BELL2;
+        ft_add(0, 4, now + bi); ft_add(0, 4, now + 2 * bi); ft_add(0, 4, now + 3 * bi); ft_add(0, 5, now + 4 * bi);
+    }
+    if (mask & ((1u << 1) | (1u << 4) | (1u << 10) | (1u << 11))) {              /* batterie : 2, 5, 11, 12 */
+        ft_clear(1); fig = (fig | F_DRUM) & ~(u32)(F_FDRUM | F_FCLAP); ft_add(1, 0, now + iv);
+    }
+    if (mask & ((1u << 5) | (1u << 8) | (1u << 9))) {                              /* clap : 6, 9, 10 */
+        ft_clear(2); fig = (fig | F_CLAP) & ~(u32)(F_FCLAP | F_FDRUM); ft_add(2, 1, now + iv);
+    }
+    if (mask & (1u << 2)) {                                                          /* charleston : 3 */
+        ft_clear(3); fig = (fig | F_HH) & ~(u32)(F_FDRUM | F_FCLAP); ft_add(3, 2, now + iv);
+    }
+    if (mask & 1u) { ft_clear(4); fig |= F_KICK; ft_add(4, 3, now + iv); }          /* kick : 1 */
 }
-static void dot(int x, int y, int t, u16 c) { rect(x - t / 2, y - t / 2, t, t, c); }
-static void line(int x0, int y0, int x1, int y1, int t, u16 c)
+static void fig_tick(u32 now)
 {
-    int dx = x1 > x0 ? x1 - x0 : x0 - x1, dy = y1 > y0 ? y0 - y1 : y1 - y0, sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
-    for (;;) {
-        int e2;
-        dot(x0, y0, t, c);
-        if (x0 == x1 && y0 == y1) break;
-        e2 = 2 * e;
-        if (e2 >= dy) { e += dy; x0 += sx; }
-        if (e2 <= dx) { e += dx; y0 += sy; }
+    int i = 0;
+    while (i < nft) {
+        if ((int)(now - ft[i].at) >= 0) {
+            switch (ft[i].kind) {
+            case 0: fig = (fig & ~(u32)F_DRUM) | F_FDRUM; break;
+            case 1: fig = (fig & ~(u32)F_CLAP) | F_FCLAP; break;
+            case 2: fig = (fig & ~(u32)F_HH) | F_FDRUM; break;
+            case 3: fig &= ~(u32)F_KICK; break;
+            case 4: fig ^= F_BELL1 | F_BELL2; break;
+            default: fig &= ~(u32)(F_BELL1 | F_BELL2); break;
+            }
+            ft[i] = ft[--nft];
+        } else i++;
     }
 }
-static const char FONT_CH[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-%:+.?/*";
-static const u8 FONT[][7] = {
-    {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},{31,2,4,2,1,17,14},{2,6,10,18,31,2,2},
-    {31,16,30,1,1,17,14},{6,8,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},{14,17,17,15,1,2,12},
-    {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{14,17,16,16,16,17,14},{28,18,17,17,17,18,28},{31,16,16,30,16,16,31},
-    {31,16,16,30,16,16,16},{14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},{7,2,2,2,2,18,12},
-    {17,18,20,24,20,18,17},{16,16,16,16,16,16,31},{17,27,21,21,17,17,17},{17,17,25,21,19,17,17},{14,17,17,17,17,17,14},
-    {30,17,17,30,16,16,16},{14,17,17,17,21,18,13},{30,17,17,30,20,18,17},{15,16,16,14,1,1,30},{31,4,4,4,4,4,4},
-    {17,17,17,17,17,17,14},{17,17,17,17,17,10,4},{17,17,17,21,21,21,10},{17,17,10,4,10,17,17},{17,17,17,10,4,4,4},
-    {31,1,2,4,8,16,31},{0,0,0,31,0,0,0},{24,25,2,4,8,19,3},{0,12,12,0,12,12,0},{0,4,4,31,4,4,0},{0,0,0,0,0,12,12},
-    {14,17,1,2,4,0,4},{0,1,2,4,8,16,0},{0,4,21,14,21,4,0}};
-static int text(int x, int y, const char *s, int sc, u16 c)
+/* data-anim-show / data-anim-hide des segments 69-94 (0 : pas animé) */
+static const u8 FIG_SHOW[26] = {F_HH, F_FCLAP, F_FDRUM, F_CLAP, F_DRUM, F_FCLAP, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                F_BELL1, 0, F_BELL2, F_KICK, F_KICK, 0, 0, 0, F_BELL1, 0};
+static const u8 FIG_HIDE[26] = {0, F_HH, 0, F_FDRUM, 0, F_DRUM, 0, 0, 0, 0, 0, 0, 0, 0, F_KICK, 0,
+                                0, 0, 0, 0, 0, F_KICK, 0, F_BELL1, 0, F_BELL1};
+/* les autres : 1 toujours, 2 si changement de pattern, 3 sinon, 0 jamais (CoolFigure : isSwitchingPatterns) */
+static const u8 FIG_STATIC[26] = {0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0};
+
+/* le pattern affiché, la bobine qui tourne : useSelectedPattern, useSpoolAnimator */
+static int q_show = -1;                 /* pattern en attente montré (0..15), -1 aucun */
+static u32 q_until, q_t0, bpm_ms;
+static int switching(u32 now)
 {
-    for (; *s; s++, x += 6 * sc) {
-        int k, r, b;
-        for (k = 0; FONT_CH[k] && FONT_CH[k] != *s; k++) {}
-        if (!FONT_CH[k]) continue;
-        for (r = 0; r < 7; r++)
-            for (b = 0; b < 5; b++)
-                if (FONT[k][r] >> (4 - b) & 1u) rect(x + b * sc, y + r * sc, sc, sc, c);
+    if (playing) return queued >= 0 && step >= 12 ? 1 : 0;   /* (le site : en attente à partir du pas 13) */
+    return q_show >= 0 && (int)(q_until - now) > 0;
+}
+static const u8 PAT_CFG[16] = {          /* bits : 0 topLeft, 1 topRight, 2 mid, 3 bottomLeft, 4 bottomRight, 5 bottom, 6 topVert, 7 bottomVert */
+    1 | 2 | 8 | 16, 1 | 16, 1 | 4 | 64, 4 | 8 | 16 | 32, 1 | 2, 1 | 4 | 8, 2 | 4 | 16, 4 | 32, 8 | 16, 4, 8 | 16 | 32,
+    4 | 32 | 64 | 128, 1 | 2 | 4 | 8 | 16, 4 | 64 | 128, 1 | 2 | 32, 4 | 8};
+static const u8 DIG[12] = {0x77, 0x30, 0x5D, 0x79, 0x3A, 0x6B, 0x6F, 0x31, 0x7F, 0x3B, 0x08, 0x00};  /* digitMap, bit i = segment i */
+static void digit(int base, int d) { int i; for (i = 0; i < 7; i++) seg_on[base + i] = (u8)(DIG[d] >> i & 1u); }
+
+static int between(float x, float a, float b) { return x >= a && x < b; }
+static float fmodp(float x, float m) { int k = (int)(x / m); float r = x - (float)k * m; return r < 0 ? r + m : r; }
+static void lcd_state(u32 now)
+{
+    int i, k, sw = switching(now), cbi;
+    float cb = playing ? beat_f : 0.0f;
+    for (i = 0; i < NSEG + 2; i++) seg_on[i] = 0;
+    seg_on[0] = bpm == 80; seg_on[1] = bpm == 120; seg_on[2] = bpm == 140;
+    /* TimeBox : le tempo 2 s après un changement ; en lecture « -nn » (le son choisi) ; sinon l'heure sur le site
+     * (pas d'horloge ici : le tempo) */
+    if (now - bpm_ms < 2000u || !playing) {
+        digit(4, bpm / 100 % 10); digit(11, bpm / 10 % 10); digit(18, bpm % 10);
+        seg_on[3] = 0;
+    } else {
+        digit(4, 10); digit(11, (sel_snd + 1) / 10); digit(18, (sel_snd + 1) % 10);
+        seg_on[3] = 1;
     }
-    return x;
+    cbi = (int)fmodp(cb, 16.0f);
+    seg_on[27 + cbi] = 1;
+    seg_on[43] = (u8)playing; seg_on[44] = (u8)write_on;
+    seg_on[45] = (int)(icon_fail_until - now) > 0; seg_on[46] = (int)(icon_ok_until - now) > 0;
+    /* la machine à coudre */
+    {
+        float b7 = fmodp(cb, 7.0f), b8 = fmodp(cb, 8.0f);
+        int ai = 0, inact = -1, sp = 0;
+        if (between(b7, 2, 3) || between(b7, 6, 7)) ai = 1;
+        else if (between(b7, 3, 4) || between(b7, 5, 6)) ai = 2;
+        else if (between(b7, 4, 5)) ai = 3;
+        seg_on[47 + ai] = 1;
+        if (playing) inact = (int)b8;
+        for (k = 0; k < 8; k++) seg_on[51 + k] = inact != 7 - k;
+        if (sw) {
+            if (playing) { float ph = fmodp(cb, 4.0f); sp = ph < 0.8f ? 1 : ph < 1.6f ? 2 : ph < 2.4f ? 3 : ph < 3.2f ? 2 : 1; }
+            else {                                   /* 1, 2, 3, 2, 1, 0 toutes les 60000 / bpm / 6 ms */
+                static const u8 SEQ[6] = {1, 2, 3, 2, 1, 0};
+                int n = (int)((now - q_t0) / (u32)(60000 / bpm / 6));
+                sp = n <= 0 ? 0 : n > 6 ? 0 : SEQ[n - 1];
+            }
+        }
+        seg_on[59 + sp] = 1;
+        seg_on[63] = fmodp(cb, 2.0f) < 1.0f; seg_on[64] = !seg_on[63];
+        seg_on[67] = fmodp(cb, 0.125f) < 0.0625f; seg_on[68] = !seg_on[67];
+    }
+    /* le personnage */
+    for (i = 0; i < 26; i++) {
+        int on;
+        if (FIG_SHOW[i] || FIG_HIDE[i] || i == 14) {
+            on = FIG_SHOW[i] ? (fig & FIG_SHOW[i]) != 0 : 1;
+            if (FIG_HIDE[i] && (fig & FIG_HIDE[i])) on = 0;
+            if (sw) on = 0;
+        } else
+            on = FIG_STATIC[i] == 1 || (FIG_STATIC[i] == 2 && sw) || (FIG_STATIC[i] == 3 && !sw);
+        seg_on[69 + i] = (u8)on;
+    }
+    /* les 4 indicateurs : le k-ième s'efface au pas 16 - k ; au-delà, il montre le pattern en attente */
+    for (k = 0; k < 4; k++) {
+        int base = 95 + k * 8, n = k == 3 ? 6 : 8, p = cur_pat, cfg;
+        if (cbi == 15 - k) continue;
+        if (cbi > 15 - k && sw && q_show >= 0) p = q_show;
+        if (!playing && sw && q_show >= 0) p = q_show;
+        cfg = PAT_CFG[p];
+        for (i = 0; i < n; i++) seg_on[base + i] = (u8)(cfg >> i & 1u);
+    }
+    /* les bobines : A = la hauteur du son choisi, B = sa durée (0..8 niveaux) */
+    {
+        int la = (int)((pitch[sel_snd] + 12.0f) / 3.0f + 0.5f), lb = (int)(len[sel_snd] * 8.0f + 0.5f);
+        for (i = 0; i < 8; i++) { seg_on[125 + i] = lb > i; seg_on[133 + i] = la > i; }
+    }
+    seg_on[NSEG + (fmodp(cb, 2.0f) < 1.0f ? 0 : 1)] = 1;
 }
-/* un chiffre à 7 segments (l'afficheur du tempo), w x h ; éteints en GHOST comme sur un vrai LCD */
-static void seg7(int x, int y, int w, int h, int d)
+static void blend(u16 *p, int a, u16 col)
 {
-    static const u8 SEG[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
-    int t = 4, m = d < 0 ? 0 : SEG[d % 10], hh = h / 2;
-    rect(x + t, y, w - 2 * t, t, m & 1 ? INK : GHOST);
-    rect(x + w - t, y + t, t, hh - t, m & 2 ? INK : GHOST);
-    rect(x + w - t, y + hh, t, hh - t, m & 4 ? INK : GHOST);
-    rect(x + t, y + h - t, w - 2 * t, t, m & 8 ? INK : GHOST);
-    rect(x, y + hh, t, hh - t, m & 16 ? INK : GHOST);
-    rect(x, y + t, t, hh - t, m & 32 ? INK : GHOST);
-    rect(x + t, y + hh - t / 2, w - 2 * t, t, m & 64 ? INK : GHOST);
-}
-static int pose, pose_t;
-static void figure(int cx, int cy, int p)   /* le petit danseur : 4 poses, une par coup */
-{
-    static const signed char ARM[4][4] = {{-14, -10, 14, -10}, {-12, 8, 14, -14}, {-14, -14, 12, 8}, {-10, 10, 10, 10}};
-    static const signed char LEG[4][4] = {{-8, 22, 8, 22}, {-12, 20, 6, 22}, {-6, 22, 12, 20}, {-10, 18, 10, 18}};
-    dot(cx, cy - 22, 10, INK);                     /* tête */
-    line(cx, cy - 16, cx, cy + 6, 3, INK);          /* corps */
-    line(cx, cy - 10, cx + ARM[p][0], cy - 10 + ARM[p][1], 3, INK);
-    line(cx, cy - 10, cx + ARM[p][2], cy - 10 + ARM[p][3], 3, INK);
-    line(cx, cy + 6, cx + LEG[p][0], cy + 6 + LEG[p][1], 3, INK);
-    line(cx, cy + 6, cx + LEG[p][2], cy + 6 + LEG[p][3], 3, INK);
-}
-static void spool(int x, int y, const char *lab, float v)   /* A / B : une bobine qui se remplit (0..1) */
-{
-    int h = 48, f = (int)(v * (float)h), i;
-    text(x + 4, y, lab, 2, INK);
-    rect(x, y + 18, 20, 3, INK);
-    rect(x, y + 18 + h + 4, 20, 3, INK);
-    for (i = 0; i < h; i += 4) rect(x + 3, y + 22 + h - i - 2, 14, 2, i < f ? INK : GHOST);
+    int c = *p, r = c >> 11, g = (c >> 5) & 63, b = c & 31;
+    r += ((col >> 11) - r) * a / 15; g += (((col >> 5) & 63) - g) * a / 15; b += ((col & 31) - b) * a / 15;
+    *p = (u16)(r << 11 | g << 5 | b);
 }
 static void draw(u32 now)
 {
-    int i, k, st = step, blink = (now / 250u) & 1u;
-    char t[24];
-    rect(0, 0, 240, 240, BG);
-    /* tempo : HIP-HOP / DISCO / TECHNO (useBPM), puis l'afficheur */
-    text(8, 8, "HIP-HOP", 1, bpm == 80 ? INK : GHOST);
-    text(8, 18, "DISCO", 1, bpm == 120 ? INK : GHOST);
-    text(8, 28, "TECHNO", 1, bpm == 140 ? INK : GHOST);
-    seg7(150, 8, 22, 34, bpm >= 100 ? bpm / 100 : -1);
-    seg7(176, 8, 22, 34, bpm / 10 % 10);
-    seg7(202, 8, 22, 34, bpm % 10);
-    /* les 16 patterns en 4 x 4 (PatternIndicators) */
-    for (i = 0; i < 16; i++) {
-        int x = 10 + (i & 3) * 15, y = 52 + (i >> 2) * 15, any = 0;
-        for (k = 0; k < 16; k++) any |= pat[i][k];
-        if (i == cur_pat || (i == queued && blink)) rect(x, y, 12, 12, INK);
-        else {
-            rect(x, y, 12, 12, any ? INK : GHOST);
-            rect(x + 2, y + 2, 8, 8, BG);
-            if (any) rect(x + 4, y + 4, 4, 4, INK);
+    const u16 BEIGE = RGB(245, 245, 220), GHOST = RGB(210, 210, 200), INK = RGB(24, 24, 22);
+    int y0, i, x, y;
+    lcd_state(now);
+    for (y0 = 0; y0 < 240; y0 += 24) {
+        u16 *strip = fb + y0 * 240;
+        for (i = 0; i < 240 * 24; i++) {
+            int a = po_lcd_static[(y0 * 240 + i) >> 1];
+            a = (i & 1) ? a & 15 : a >> 4;
+            strip[i] = BEIGE;
+            if (a) blend(&strip[i], a, INK);
         }
-    }
-    /* le danseur, qui change de pose à chaque coup */
-    if (trig_mask) { pose = (pose + 1 + (trig_last & 1)) & 3; trig_mask = 0; pose_t = (int)now; }
-    figure(112, 86, playing || (int)now - pose_t < 300 ? pose : 3);
-    /* A et B : hauteur et durée du son choisi */
-    spool(166, 50, "A", (pitch[sel_snd] + 12.0f) / 24.0f);
-    spool(200, 50, "B", len[sel_snd]);
-    /* icônes : lecture, écriture, métronome ; le son choisi ; le mode en cours */
-    if (playing) for (i = 0; i < 12; i++) rect(10 + i / 2 * 0 + i, 128 + i / 2, 1, 12 - i, INK);
-    else for (i = 0; i < 12; i++) rect(10 + i, 128 + i / 2, 1, 12 - i, GHOST);
-    for (i = 0; i < 12; i++) for (k = 0; k < 12; k++) {
-        int dx = i - 6, dy = k - 6;
-        if (dx * dx + dy * dy <= 30) fb[(128 + k) * 240 + 30 + i] = write_on ? INK : GHOST;
-    }
-    text(50, 130, "MET", 1, metro ? INK : GHOST);
-    t[0] = 'S'; t[1] = 'O'; t[2] = 'N'; t[3] = ' '; t[4] = (char)('0' + (sel_snd + 1) / 10); t[5] = (char)('0' + (sel_snd + 1) % 10); t[6] = 0;
-    text(10, 152, t, 2, INK);
-    t[0] = 'P'; t[1] = 'A'; t[2] = 'T'; t[3] = ' '; t[4] = (char)('0' + (cur_pat + 1) / 10); t[5] = (char)('0' + (cur_pat + 1) % 10); t[6] = 0;
-    text(130, 152, t, 2, INK);
-    {
-        int p = 0;
-        p = put_s(t, p, "SW ");
-        p = put_u(t, p, swing);
-        t[p++] = '%';
-        t[p] = 0;
-        text(10, 176, t, 1, swing ? INK : GHOST);
-    }
-    if (mode == 1 && blink) text(80, 176, "SON ?", 1, INK);
-    else if (mode == 2 && blink) text(80, 176, "PATTERN ?", 1, INK);
-    else if (mode == 3 && blink) text(80, 176, "COLLER ?", 1, INK);
-    else if (write_on) text(80, 176, "WRITE", 1, INK);
-    if (msg && now - msg_ms < 1200u) { rect(60, 190, 120, 16, INK); text(66, 194, msg, 1, BG); }
-    /* les 16 pas (BottomBeatIndicator) : pleins = des sons, celui en cours en grand */
-    for (i = 0; i < 16; i++) {
-        int x = 8 + i * 14, on = write_on ? (int)(pat[cur_pat][i] >> sel_snd & 1u) : pat[cur_pat][i] != 0;
-        rect(x, 220, 12, 8, on ? INK : GHOST);
-        if (playing && i == st) rect(x, 212, 12, 4, INK);
+        for (i = 0; i < NSEG + 2; i++) {
+            const short *sg = po_lcd_seg[i];
+            int sx = sg[0], sy = sg[1], w = sg[2], h = sg[3];
+            u16 col = seg_on[i] ? INK : GHOST;
+            if (!w || sy >= y0 + 24 || sy + h <= y0) continue;
+            if (i >= NSEG && !seg_on[i]) continue;   /* (le métronome n'a pas de gris) */
+            for (y = sy < y0 ? y0 : sy; y < sy + h && y < y0 + 24; y++)
+                for (x = 0; x < w; x++) {
+                    int X = sx + x, j = (y - sy) * w + x, a;
+                    if (X < 0 || X >= 240) continue;
+                    a = po_lcd_mask[sg[4] + (j >> 1)];
+                    a = (j & 1) ? a & 15 : a >> 4;
+                    if (a) blend(&strip[(y - y0) * 240 + X], a, col);
+                }
+        }
     }
     host->screen(fb, 0, 240, 0);
 }
@@ -726,6 +782,17 @@ static void tick(void)
         if (dirty_pat) pat_save();
         if (dirty_cfg) cfg_save();
         dirty_pat = dirty_cfg = 0;
+    }
+    {                                    /* le LCD : le personnage, l'attente de pattern, le tempo affiché */
+        u32 m = trig_mask;
+        trig_mask = 0;
+        if (q_show_set != -2) { q_show = q_show_set; q_t0 = q_t0_set; q_until = q_until_set; q_show_set = -2;
+            if (switching(now)) { nft = 0; fig = 0; } }
+        if (playing && queued < 0 && q_show >= 0) q_show = -1;
+        if (switching(now)) { nft = 0; fig = 0; }
+        fig_sounds(m, now);
+        fig_tick(now);
+        if (bpm_changed) { bpm_changed = 0; bpm_ms = now; }
     }
     if (now - last_led >= 20u) { last_led = now; leds(now); }
     if (now - last_draw >= 33u) {

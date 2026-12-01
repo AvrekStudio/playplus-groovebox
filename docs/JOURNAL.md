@@ -1577,3 +1577,11 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   combinaisons proposées pour le portage. Le propriétaire a fait le câblage.
 - `guest/po12/po12.c` : invité natif (pas de firmware FM-1 derrière), qui lit ce câblage (même format JSON que les
   autres, `map.json` sur la carte prioritaire). Patterns au format JSON du site.
+
+### 01/12/2026 (soir) — PO12 : le vrai LCD du site
+
+- Remarque du propriétaire : « tu as tout dans le git, pourquoi inventer ? ». Juste : po-12 est MIT, ses dessins
+  sont réutilisables (avec crédit). Le LCD est un afficheur à segments en SVG (classes hidden / visible) : capturé
+  segment par segment dans Chrome (site compilé en local, minuteries figées), recomposé en carré, et allumé par
+  po12.c avec les règles des composants du site. Piège : l'hôte garde le pointeur de l'image et lit plus tard
+  (og_flush) : une image entière (240 x 240) est nécessaire, pas des tranches.
