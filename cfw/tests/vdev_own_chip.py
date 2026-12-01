@@ -61,14 +61,14 @@ def main():
     s.run_ms(1500)
     vp.eve.cmd_log.clear()
     s.turn(6, after_ms=400)                               # tout en bas (« Debug », 0.10.1), puis « DIRT »
-    s.turn(-1, after_ms=400)
+    s.turn(-2, after_ms=400)                              # (0.10.4 : « DMA » en dernier)
     check("avant-dernière entrée : « DIRT : d'origine »", "DIRT : d'origine" in texts(vp), str(sorted(set(texts(vp)))[:14]))
     vp.eve.cmd_log.clear()
     s.tap(6, after_ms=600)
     s.run_ms(300)
     check('un clic : « DIRT : CHIP »', any('DIRT : CHIP' in t for t in texts(vp)), str(sorted(set(texts(vp)))[:14]))
     r = subprocess.run(['mtype', '-i', img, '::/avrek.txt'], capture_output=True, env=env)
-    check('/avrek.txt = « 010 »', r.returncode == 0 and r.stdout == b'010', repr(r.stdout))
+    check('/avrek.txt = « 0100 »', r.returncode == 0 and r.stdout == b'0100', repr(r.stdout))
     s.turn(-3, after_ms=300)                              # « Play+ d'origine »
     s.tap(6, after_ms=1500)
     s.run_ms(2500)

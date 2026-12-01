@@ -112,6 +112,7 @@ struct own {
     u8 opt_touch_off;                   /* (0.9.0) réglage Avrek OS : toucher des potards coupé (Play+ d'origine) */
     u8 opt_chip;                        /* (0.10.0) réglage Avrek OS : CHIP à la place de DIRT (chip.c) */
     u8 opt_dbg_off;                     /* (0.10.1) réglage Avrek OS : valeurs de debug des bandes masquées (og_draw) */
+    u8 opt_dma;                         /* (0.10.4) réglage Avrek OS : image des invités par eDMA (sinon /Guests/dma.on) */
     u32 pv_ms;                          /* dernière mise à jour des LED */
     u8 pv_sset;                         /* (0.7.9) pistes qui ont reçu leur sample par défaut (bit t) */
     u32 pv_sms;

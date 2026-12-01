@@ -215,7 +215,7 @@ static void zero(void *p, u32 n);
  * fait le chargement (accès carte) hors de la table de listener. */
 static u32 menu_count(const struct own_menu *m)
 {
-    return m->page == 0 ? m->n + 6 : m->page == 1 ? m->nf + 1 : 2;   /* (0.9.0) + « Toucher potards », (0.10.0) + « DIRT », (0.10.1) + « Debug » */
+    return m->page == 0 ? m->n + 7 : m->page == 1 ? m->nf + 1 : 2;   /* (0.9.0) + « Toucher potards », (0.10.0) + « DIRT », (0.10.1) + « Debug », (0.10.4) + « DMA » */
 }
 
 static void menu_choose(struct own *s, u32 i)
@@ -276,6 +276,7 @@ static void menu_open(struct own *s)
         s->opt_touch_off = (u8)(cf & 1);
         s->opt_chip = (u8)((cf >> 1) & 1);
         s->opt_dbg_off = (u8)((cf >> 2) & 1);
+        s->opt_dma = (u8)((cf >> 3) & 1);
     }
     s->menu = (u32)m;
     s->dirty = 1;
@@ -308,8 +309,10 @@ static void menu_leds(struct own *s)
                 s->opt_touch_off ? (r = 30, g = 30, b = 30) : (r = 0, g = 120, b = 40);   /* toucher : vert actif, gris coupé */
             else if (i == m->n + 4)
                 s->opt_chip ? (r = 120, g = 0, b = 160) : (r = 30, g = 30, b = 30);       /* DIRT : violet CHIP, gris d'origine */
-            else
+            else if (i == m->n + 5)
                 s->opt_dbg_off ? (r = 30, g = 30, b = 30) : (r = 160, g = 140, b = 0);    /* debug : jaune affiché, gris masqué */
+            else
+                s->opt_dma ? (r = 0, g = 140, b = 160) : (r = 30, g = 30, b = 30);        /* DMA : cyan oui, gris non */
             if (i == m->cur)
                 r = g = b = 255;                /* curseur : blanc */
         }
@@ -649,7 +652,8 @@ static void draw_menu(struct own *s)
                : i == m->n + 2 ? "Mise a jour du firmware"
                : i == m->n + 3 ? (s->opt_touch_off ? "Toucher potards : coupe" : "Toucher potards : actif")
                : i == m->n + 4 ? (s->opt_chip ? "DIRT : CHIP (/Synths/CHIP.psyn)" : "DIRT : d'origine")
-               : s->opt_dbg_off ? "Valeurs de debug : masquees" : "Valeurs de debug : affichees";
+               : i == m->n + 5 ? (s->opt_dbg_off ? "Valeurs de debug : masquees" : "Valeurs de debug : affichees")
+               : s->opt_dma ? "DMA ecran : oui" : "DMA ecran : non (ou /Guests/dma.on)";
         text(12, 34 + (int)(i - top) * 18, FONT_SMALL, color, nm);
     }
     if (top)
@@ -898,13 +902,16 @@ void cfw_own_main(void *unused)
                     to_stock(s);
                 else if (i == m->n + 3) {   /* (0.9.0) toucher des potards : actif / coupé, gardé sur la carte */
                     s->opt_touch_off ^= 1;
-                    og_cfg_set(s->opt_touch_off | s->opt_chip << 1 | s->opt_dbg_off << 2);
+                    og_cfg_set(s->opt_touch_off | s->opt_chip << 1 | s->opt_dbg_off << 2 | s->opt_dma << 3);
                 } else if (i == m->n + 4) { /* (0.10.0) CHIP à la place de DIRT (chip.c), gardé sur la carte */
                     s->opt_chip ^= 1;
-                    og_cfg_set(s->opt_touch_off | s->opt_chip << 1 | s->opt_dbg_off << 2);
+                    og_cfg_set(s->opt_touch_off | s->opt_chip << 1 | s->opt_dbg_off << 2 | s->opt_dma << 3);
                 } else if (i == m->n + 5) { /* (0.10.1) valeurs de debug des bandes (og_draw), gardé sur la carte */
                     s->opt_dbg_off ^= 1;
-                    og_cfg_set(s->opt_touch_off | s->opt_chip << 1 | s->opt_dbg_off << 2);
+                    og_cfg_set(s->opt_touch_off | s->opt_chip << 1 | s->opt_dbg_off << 2 | s->opt_dma << 3);
+                } else if (i == m->n + 6) { /* (0.10.4) image des invités par eDMA (og_load), gardé sur la carte */
+                    s->opt_dma ^= 1;
+                    og_cfg_set(s->opt_touch_off | s->opt_chip << 1 | s->opt_dbg_off << 2 | s->opt_dma << 3);
                 } else {                /* (0.6.3) mise à jour : les .ppf de /Firmware */
                     og_fw_scan(m);
                     m->page = 1;

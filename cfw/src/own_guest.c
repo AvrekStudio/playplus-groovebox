@@ -924,9 +924,9 @@ int og_cfg(void)
     zero(f, FILE_OBJ);
     if (!fw_file_open(f, CFG_TXT, FA_READ))
         return 0;
-    n = fw_file_read(f, c, 3);
+    n = fw_file_read(f, c, 4);          /* (0.10.4) 4e caractère : DMA de l'écran */
     fw_file_close(f);
-    return (n >= 1 && c[0] == '1') | ((n >= 2 && c[1] == '1') << 1) | ((n >= 3 && c[2] == '1') << 2);
+    return (n >= 1 && c[0] == '1') | ((n >= 2 && c[1] == '1') << 1) | ((n >= 3 && c[2] == '1') << 2) | ((n >= 4 && c[3] == '1') << 3);
 }
 
 void og_cfg_set(int v)
@@ -936,8 +936,9 @@ void og_cfg_set(int v)
     if (!fw_file_open(f, CFG_TXT, FA_WRITE_NEW))
         return;
     {
-        char c[3] = {(char)('0' + (v & 1)), (char)('0' + ((v >> 1) & 1)), (char)('0' + ((v >> 2) & 1))};
-        fw_file_write(f, c, 3);
+        char c[4] = {(char)('0' + (v & 1)), (char)('0' + ((v >> 1) & 1)), (char)('0' + ((v >> 2) & 1)),
+                     (char)('0' + ((v >> 3) & 1))};
+        fw_file_write(f, c, 4);
     }
     fw_file_close(f);
 }
@@ -1006,8 +1007,8 @@ int og_load(struct own *s, const char *path)
          * un écran noir (cause pas encore trouvée, voir JOURNAL) : par défaut, l'envoi bloquant de 0.4.0. */
         u8 f[FILE_OBJ] __attribute__((aligned(4)));
         zero(f, FILE_OBJ);
-        s->dma_off = 1;
-        if (fw_file_open(f, "/Guests/dma.on", FA_READ)) {
+        s->dma_off = !s->opt_dma;       /* (0.10.4) le réglage du menu, ou le fichier */
+        if (s->dma_off && fw_file_open(f, "/Guests/dma.on", FA_READ)) {
             fw_file_close(f);
             s->dma_off = 0;
         }

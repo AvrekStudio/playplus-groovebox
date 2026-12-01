@@ -1647,3 +1647,11 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   dma.on (envoi bloquant), l'image de PO12 décroche l'écran ; (2) un renvoi des 240 rangées d'un coup faisait aussi
   décrocher en DMA ; (3) les lignes verticales. LOOM / LXR n'ont aucun des deux premiers soucis : chercher ce qui
   diffère (PO12 envoie ses 240 rangées d'un bloc à chaque changement de beaucoup de segments).
+
+## 01/12/2026 (20 h) — Avrek OS 0.10.4 : réglage « DMA ecran »
+
+- Menu : dernière entrée « DMA ecran : oui / non (ou /Guests/dma.on) », 4e caractère de /avrek.txt. DMA de l'image
+  des invités si le réglage est sur oui OU si /Guests/dma.on existe (inchangé). `struct own` : `opt_dma` après
+  `opt_dbg_off` (les décalages lus par le diagnostic de PO12 ne bougent pas).
+- Tests mis à jour (une entrée de plus, /avrek.txt sur 4 caractères) : vdev_own_debug 9/9 (réglage → dma_off 0),
+  vdev_own_touch 5/5, vdev_own_chip 11/11, vdev_own_maj 8/8.

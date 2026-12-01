@@ -2,7 +2,7 @@
 """Cible playplus-1.3.0-own : le réglage « Toucher potards » du menu Avrek OS (own.c, 0.9.0).
 
 Carte sans invité. Au menu d'allumage, la dernière entrée « Toucher potards : actif » ; un clic la passe à « coupe »
-et écrit « 100 » dans /avrek.txt (2e caractère : DIRT, 0.10.0 ; 3e : debug, 0.10.1). Main rendue au Play+ d'origine : sa table de contrôles, sauf le toucher
+et écrit « 1000 » dans /avrek.txt (2e caractère : DIRT, 0.10.0 ; 3e : debug, 0.10.1). Main rendue au Play+ d'origine : sa table de contrôles, sauf le toucher
 (stock_touch) ; un toucher de potard n'arrive plus à Polyend (fw_in_track, 0x600d9d6c, jamais appelé), tourner un
 potard marche toujours (fw_in_knob appelé). Sans ce réglage (au retour : actif), le toucher arrive.
 
@@ -40,8 +40,8 @@ def main():
     n = vp.r32(menu)
     cur = lambda: vp.r32(menu + 4)                        # noqa: E731
     vp.eve.cmd_log.clear()
-    s.turn(6, after_ms=400)                               # tout en bas (« Debug », 0.10.1), puis « Toucher potards »
-    s.turn(-2, after_ms=400)
+    s.turn(6, after_ms=400)                               # tout en bas (« DMA », 0.10.4), puis « Toucher potards »
+    s.turn(-3, after_ms=400)
     check('avant-dernière entrée : « Toucher potards : actif »', cur() == n + 3 and 'Toucher potards : actif' in texts(vp),
           '%d %s' % (cur(), sorted(set(texts(vp)))[:12]))
     vp.eve.cmd_log.clear()
@@ -52,7 +52,7 @@ def main():
     r = subprocess.run(['mtype', '-i', os.path.join(work_dir(), 'sd.img'), '::/avrek.txt'], capture_output=True,
                        env=dict(os.environ, MTOOLS_SKIP_CHECK='1'))
     txt = r.stdout if r.returncode == 0 else None
-    check('/avrek.txt = « 100 » (toucher coupé, DIRT d’origine, debug affiché)', txt == b'100', repr(txt))
+    check('/avrek.txt = « 1000 » (toucher coupé, DIRT d’origine, debug affiché, DMA non)', txt == b'1000', repr(txt))
     calls = {'t': 0, 'k': 0}
     vp.hook_addr(FW_IN_TRACK, lambda vp: calls.__setitem__('t', calls['t'] + 1))
     vp.hook_addr(FW_IN_KNOB, lambda vp: calls.__setitem__('k', calls['k'] + 1))

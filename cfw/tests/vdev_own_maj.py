@@ -73,8 +73,8 @@ def main():
 
     n = vp.r32(m)
     vp.eve.cmd_log.clear()
-    s.turn(5, after_ms=400)                    # curseur en bas, puis trois remontées (« Toucher potards », « DIRT », « Debug »)
-    s.turn(-3, after_ms=400)
+    s.turn(6, after_ms=400)                    # curseur en bas (0.10.4 : 7 entrées), puis quatre remontées (« Toucher potards », « DIRT », « Debug »)
+    s.turn(-4, after_ms=400)                   # (0.10.4 : + « DMA »)
     check('menu : « Mise a jour du firmware » avant les réglages', cur() == n + 2 and 'Mise a jour du firmware' in texts(vp),
           f'n={n} cur={cur()} {sorted(set(texts(vp)))[:12]}')
     click()
