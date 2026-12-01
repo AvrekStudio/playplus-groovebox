@@ -25,7 +25,8 @@ from unicorn import UC_HOOK_MEM_WRITE  # noqa: E402
 
 MENU = 300                          # struct own : menu (own.h)
 # struct own_menu (own.h) : n, cur, names[16][24], page, nf, fsel, fw[8][32]
-M_CUR, M_PAGE, M_NF, M_FW = 4, 8 + 16 * 24, 8 + 16 * 24 + 4, 8 + 16 * 24 + 12
+MENU_MAX = 40                                   # (own.h ; 16 avant 0.10.1)
+M_CUR, M_PAGE, M_NF, M_FW = 4, 8 + MENU_MAX * 24, 8 + MENU_MAX * 24 + 4, 8 + MENU_MAX * 24 + 12
 AIRCR = 0xE000ED0C
 NAME = 'PlayPlus_Test.ppf'
 
@@ -72,8 +73,8 @@ def main():
 
     n = vp.r32(m)
     vp.eve.cmd_log.clear()
-    s.turn(5, after_ms=400)                    # curseur en bas, puis deux remontées (0.9.0 « Toucher potards », 0.10.0 « DIRT »)
-    s.turn(-2, after_ms=400)
+    s.turn(5, after_ms=400)                    # curseur en bas, puis trois remontées (« Toucher potards », « DIRT », « Debug »)
+    s.turn(-3, after_ms=400)
     check('menu : « Mise a jour du firmware » avant les réglages', cur() == n + 2 and 'Mise a jour du firmware' in texts(vp),
           f'n={n} cur={cur()} {sorted(set(texts(vp)))[:12]}')
     click()

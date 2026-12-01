@@ -3,7 +3,7 @@
 
 Carte : /Synths/CHIP.psyn (construit depuis le SDK de Polyend :
 variable CHIP_PSYN, sinon ~/src/engines/tracker-ce/synth-plugin-sdk/build/CHIP.psyn ; absent : test sauté).
-Au menu d'allumage, la dernière entrée dit « DIRT : d'origine » ; un clic la passe à « DIRT : CHIP » et écrit « 01 »
+Au menu d'allumage, la dernière entrée dit « DIRT : d'origine » ; un clic la passe à « DIRT : CHIP » et écrit « 010 »
 dans /avrek.txt. Main rendue au Play+ d'origine : CHIP.psyn est chargé
 en OCRAM (état chip.c à 0x2027F000 : signature, table des fonctions du moteur, plages des réglages). Synth 2 passe
 au modèle DIRT (Synths > Synth 2 > Model, 6e). Une note envoyée à une voix DIRT par sa vtable (case 2) crée une
@@ -60,14 +60,15 @@ def main():
         s.run_ms(200)
     s.run_ms(1500)
     vp.eve.cmd_log.clear()
-    s.turn(6, after_ms=400)                               # tout en bas : « DIRT »
-    check("dernière entrée : « DIRT : d'origine »", "DIRT : d'origine" in texts(vp), str(sorted(set(texts(vp)))[:14]))
+    s.turn(6, after_ms=400)                               # tout en bas (« Debug », 0.10.1), puis « DIRT »
+    s.turn(-1, after_ms=400)
+    check("avant-dernière entrée : « DIRT : d'origine »", "DIRT : d'origine" in texts(vp), str(sorted(set(texts(vp)))[:14]))
     vp.eve.cmd_log.clear()
     s.tap(6, after_ms=600)
     s.run_ms(300)
     check('un clic : « DIRT : CHIP »', any('DIRT : CHIP' in t for t in texts(vp)), str(sorted(set(texts(vp)))[:14]))
     r = subprocess.run(['mtype', '-i', img, '::/avrek.txt'], capture_output=True, env=env)
-    check('/avrek.txt = « 01 »', r.returncode == 0 and r.stdout == b'01', repr(r.stdout))
+    check('/avrek.txt = « 010 »', r.returncode == 0 and r.stdout == b'010', repr(r.stdout))
     s.turn(-3, after_ms=300)                              # « Play+ d'origine »
     s.tap(6, after_ms=1500)
     s.run_ms(2500)

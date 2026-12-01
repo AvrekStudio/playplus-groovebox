@@ -814,6 +814,24 @@ u32 og_scan(struct own_menu *m)
         m->n++;
     }
     fw_f_closedir(dir);
+    /* (0.10.1) par ordre alphabétique (sans casse) : l'ordre du dossier FAT est celui des copies sur la carte */
+    for (i = 1; i < m->n; i++) {
+        u32 j = i;
+        while (j > 0) {
+            const char *a = m->names[j - 1], *b = m->names[j];
+            u32 k = 0;
+            while (a[k] && lower(a[k]) == lower(b[k]))
+                k++;
+            if ((u8)lower(a[k]) <= (u8)lower(b[k]))
+                break;
+            for (k = 0; k < MENU_NAME; k++) {
+                char t = m->names[j - 1][k];
+                m->names[j - 1][k] = m->names[j][k];
+                m->names[j][k] = t;
+            }
+            j--;
+        }
+    }
     return m->n;
 }
 
@@ -887,8 +905,9 @@ int og_last(char *out, u32 max)
 }
 
 /* (0.9.0) les réglages Avrek OS : /avrek.txt (racine de la carte : /Guests peut manquer), un caractère par réglage ; « 1 » en 1re position = toucher
- * des potards coupé sous le Play+ d'origine ; (0.10.0) « 1 » en 2e position = CHIP à la place de DIRT (chip.c).
- * Fichier absent : réglages par défaut (toucher actif, DIRT d'origine). Retour : bit 0 = 1er réglage, bit 1 = 2e. */
+ * des potards coupé sous le Play+ d'origine ; (0.10.0) « 1 » en 2e position = CHIP à la place de DIRT (chip.c) ;
+ * (0.10.1) « 1 » en 3e position = valeurs de debug des bandes masquées (og_draw).
+ * Fichier absent : réglages par défaut (toucher actif, DIRT d'origine). Retour : bit 0 = 1er réglage, bit 1 = 2e, bit 2 = 3e. */
 #define CFG_TXT "/avrek.txt"
 int og_cfg(void)
 {
@@ -898,9 +917,9 @@ int og_cfg(void)
     zero(f, FILE_OBJ);
     if (!fw_file_open(f, CFG_TXT, FA_READ))
         return 0;
-    n = fw_file_read(f, c, 2);
+    n = fw_file_read(f, c, 3);
     fw_file_close(f);
-    return (n >= 1 && c[0] == '1') | ((n >= 2 && c[1] == '1') << 1);
+    return (n >= 1 && c[0] == '1') | ((n >= 2 && c[1] == '1') << 1) | ((n >= 3 && c[2] == '1') << 2);
 }
 
 void og_cfg_set(int v)
@@ -910,8 +929,8 @@ void og_cfg_set(int v)
     if (!fw_file_open(f, CFG_TXT, FA_WRITE_NEW))
         return;
     {
-        char c[2] = {(char)('0' + (v & 1)), (char)('0' + ((v >> 1) & 1))};
-        fw_file_write(f, c, 2);
+        char c[3] = {(char)('0' + (v & 1)), (char)('0' + ((v >> 1) & 1)), (char)('0' + ((v >> 2) & 1))};
+        fw_file_write(f, c, 3);
     }
     fw_file_close(f);
 }
@@ -1362,8 +1381,22 @@ void og_draw(struct own *s)
             }
             put(DL_END);
         }
+        u32 hide = 0;                   /* (0.10.1) paires de debug masquées (réglage du menu) : bit = paire */
+        if (s->opt_dbg_off && !boxes)
+            for (i = 0; i < 16; i += 2) {
+                const char *l = h->bands[i];
+                if (!band_ok(h, (u32)l))
+                    continue;
+                if ((l[0] == 'C' && l[1] == 'A' && l[2] == 'L' && l[3] == 'C' && !l[4]) ||
+                    (l[0] == 'M' && l[1] == 'A' && l[2] == 'P' && !l[3]))
+                    hide |= 1u << (i / 2);
+                if ((hide >> (i / 2) & 1u) && l[1] == 'A' && l[2] == 'L' && i == 12)
+                    hide |= 1u << 7;            /* CALC en Pot7 (webapi_pgi.h) : la paire d'après est aussi du debug */
+            }
         for (i = 0; i < 16; i++) {
             const char *src = h->bands[i];
+            if ((hide >> (i / 2)) & 1u)
+                continue;
             if (!band_ok(h, (u32)src))
                 continue;
             if (src[0] == 1)
@@ -1377,17 +1410,17 @@ void og_draw(struct own *s)
                 text(i < 8 ? 20 : 300, 6 + (int)(i % 8) * 22, i & 1 ? C_TEXT : C_DIM, t);
         }
     }
-    if (!u) {
+    if (!u && !s->opt_dbg_off) {                /* (0.10.1) CPU, PIC, dernier bouton : masqués par le réglage */
         text(20, 186, C_DIM, "CPU");
         pct(t, s->cpu_avg_done);
         text(20, 206, C_TEXT, t);
     }
-    if (!boxes && !u) {
+    if (!boxes && !u && !s->opt_dbg_off) {
         text(300, 186, C_DIM, "PIC");
         pct(t, s->cpu_peak_done);
         text(300, 206, C_TEXT, t);
     }
-    if (s->last_btn && !boxes && !u) {        /* dernier bouton reçu, ex. « B7 v » appuyé, « B7 ^ » relâché */
+    if (s->last_btn && !boxes && !u && !s->opt_dbg_off) {        /* dernier bouton reçu, ex. « B7 v » appuyé, « B7 ^ » relâché */
         u32 n = (s->last_btn & 0xff) - 1;
         k = 0;
         t[k++] = 'B';
