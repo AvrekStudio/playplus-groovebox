@@ -54,15 +54,20 @@ def main():
     check('par ordre alphabétique, le vrai en dernier', names == sorted(names, key=str.lower) and names[-1:] == ['ZZFM1SID.pgi'],
           str(names[:3] + names[-2:]))
     vp.eve.cmd_log.clear()
-    s.turn(40, after_ms=400)                              # tout en bas : « Valeurs de debug »
-    check('dernière entrée : « Valeurs de debug : affichees »', 'Valeurs de debug : affichees' in texts(vp),
+    s.turn(40, after_ms=400)                              # tout en bas : (0.10.4) « DMA ecran »
+    check('dernière entrée : « DMA ecran : non »', any(t.startswith('DMA ecran : non') for t in texts(vp)),
           str(sorted(set(texts(vp)))[:12]))
+    vp.eve.cmd_log.clear()
+    s.tap(6, after_ms=600)
+    s.run_ms(300)
+    check('un clic : « DMA ecran : oui »', 'DMA ecran : oui' in texts(vp), str(sorted(set(texts(vp)))[:12]))
+    s.turn(-1, after_ms=400)                              # « Valeurs de debug »
     vp.eve.cmd_log.clear()
     s.tap(6, after_ms=600)
     s.run_ms(300)
     check('un clic : « masquees »', 'Valeurs de debug : masquees' in texts(vp), str(sorted(set(texts(vp)))[:12]))
     r = subprocess.run(['mtype', '-i', img, '::/avrek.txt'], capture_output=True, env=env)
-    check('/avrek.txt = « 001 »', r.returncode == 0 and r.stdout == b'001', repr(r.stdout))
+    check('/avrek.txt = « 0011 » (debug masqué, DMA oui)', r.returncode == 0 and r.stdout == b'0011', repr(r.stdout))
     s.turn(-6, after_ms=400)                              # le dernier invité (n-1) : 6 lignes plus haut
     s.tap(6, after_ms=100)
     for _ in range(80):
@@ -70,6 +75,8 @@ def main():
             break
         s.run_ms(200)
     check('invité chargé', vp.r32(st + O['ready']) == 1)
+    check('(0.10.4) DMA de l\'écran actif par le réglage (dma_off 0, sans /Guests/dma.on)', vp.r32(st + 0x548) == 0,
+          str(vp.r32(st + 0x548)))
     vp.eve.cmd_log.clear()
     vp.eve.max_log = 200000
     s.run_ms(1500)
