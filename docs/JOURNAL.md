@@ -1665,3 +1665,8 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   CMD_READ / WRITE (faute du coprocesseur), GPIO, début de RAM_DL et de l'image) dans /Guests/eve.txt si
   /Guests/eve.on existe. **Plante au virtuel** (instruction illisible en 0x60180a0c pendant vdev_own_po12) : à
   comprendre avant de le donner (pile ? relevé pendant une transaction de l'écran ?).
+- (21 h 40) Relevés 0.10.6, PO12 contre LOOM : registres de l'EVE identiques (ID 7C, pas de faute, PWM 128, GPIO 83),
+  **même liste d'affichage**, l'image est en RAM_G (PO12 beige f7bb, LOOM sombre 18e4). L'écran dessine donc
+  l'image de PO12, et la dalle reste noire. Piste : une image claire plein écran (beige, rouge uni) fait décrocher la
+  dalle (alimentation ?), les invités à fond sombre (LOOM, LXR, bandes seules) marchent. Essais : test.txt D (thème
+  sombre), M (beige à moitié).
