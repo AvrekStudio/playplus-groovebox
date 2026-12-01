@@ -4,8 +4,8 @@
   * 24 .pgi sur la carte (23 factices « AA00.pgi »… copiés avant le vrai) : les 24 listés (MENU_MAX 40), par ordre
     alphabétique (le vrai, « ZZ… » ici, en dernier) ; avant 0.10.1, les invités au-delà de 16 manquaient ;
   * la dernière entrée « Valeurs de debug : affichees » ; un clic : « masquees », /avrek.txt = « 001 » ;
-  * l'invité chargé (son .pgi : $DBG_PGI, sinon guest/fm1sid/fm1sid.pgi, renommé ZZFM1SID.pgi) : ses bandes gardent
-    les noms des potards (Pot1, MASTR) mais plus CPU, PIC, CALC ni MAP.
+  * l'invité chargé (son .pgi : $DBG_PGI, sinon guest/fm1sid/fm1sid.pgi, renommé ZZFM1SID.pgi) : (0.10.2) ses bandes
+    sont vides, aucun texte (ni les noms des potards, ni CPU, PIC, CALC, MAP).
 
 usage: TARGET=playplus-1.3.0-own scripts/test.sh vdev_own_debug"""
 import os
@@ -74,8 +74,10 @@ def main():
     vp.eve.max_log = 200000
     s.run_ms(1500)
     t = set(texts(vp))
-    check('bandes : les noms des potards restent', 'Pot1' in t and 'MASTR' in t, str(sorted(t))[:200])
-    check('bandes : ni CPU, ni PIC, ni CALC, ni MAP', not ({'CPU', 'PIC', 'CALC', 'MAP'} & t), str(sorted(t))[:200])
+    check('bandes vides : aucun texte (ni potards, ni CPU, PIC, CALC, MAP)', not t, str(sorted(t))[:200])
+    d = os.path.join(work_dir(), 'shots')
+    os.makedirs(d, exist_ok=True)
+    s.vp.eve.screenshot(os.path.join(d, 'own_debug_masque.png'), 2)
     return check.done()
 
 

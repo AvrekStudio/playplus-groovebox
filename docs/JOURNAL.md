@@ -7,7 +7,8 @@ les plus récentes sont en bas.
 
 ## État actuel (à tenir à jour)
 
-- **01/12 : Avrek OS 0.10.1.** Menu d'allumage : jusqu'à 40 invités (16 avant : au-delà, les suivants dans l'ordre du
+- **01/12 : Avrek OS 0.10.2** : « Valeurs de debug : masquees » vide maintenant les bandes entières (sauf les cases
+  de LOOM). **0.10.1 :** Menu d'allumage : jusqu'à 40 invités (16 avant : au-delà, les suivants dans l'ordre du
   dossier manquaient, d'où FM1SID absent sur la carte du propriétaire), triés par ordre alphabétique ; nouveau réglage
   « Valeurs de debug : affichees / masquees » (3e caractère de `/avrek.txt`). `vdev_own_debug`.
 - **30/11, 23 h : FM-1 SID (joakimeriksson, 0.4) en invité** (`guest/fm1sid`) : son module fm1-dock sur notre hôte
@@ -1561,3 +1562,8 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
 - Réglage « Valeurs de debug » : masque CPU, PIC, le dernier bouton, et les paires de bandes CALC et MAP (et celle
   d'après CALC en Pot7, le diagnostic de CoralFlower) ; les noms des potards restent. `/avrek.txt` : 3 caractères.
 - Les tests qui comptent les entrées du menu ou lisent la structure du menu (`vdev_own_maj` : décalages) suivis.
+
+### 01/12/2026 — 0.10.2 : « masquees » vide les bandes entières
+
+- Retour machine sur 0.10.1 : avec « masquees », du texte restait (les noms des potards, gardés exprès). Le
+  propriétaire voulait les bandes vides : plus aucune paire, sauf les cases de droite de LOOM (de vrais réglages).
