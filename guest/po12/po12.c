@@ -57,7 +57,7 @@ static volatile float beat_f;            /* currentBeat du site : pas écoulés 
 static volatile float step_pos, step_len = 1.0f;   /* échantillons depuis le dernier pas, durée de ce pas */
 static volatile u16 skip_next;         /* sons enregistrés en direct sur le pas suivant (déjà joués) */
 static volatile u32 n_audio, n_event;
-static int t_noled, t_nofile, t_red, t_noscr, t_alt;   /* (01/12) essais : /Guests/PO12/test.txt, lettres L F R N */
+static int t_noled, t_nofile, t_red, t_noscr, t_alt, t_nonce;   /* (01/12) essais : /Guests/PO12/test.txt, lettres L F R N */
 static u32 n_draw, t_init, t_first, t_max, t_draw_max;    /* (diagnostic, ms) */
 static volatile int peak;
 static volatile u16 trig_mask;         /* sons partis depuis la dernière image (pour l'écran et les LED) */
@@ -1011,7 +1011,7 @@ static void draw(u32 now)
      * l'invité ?), elle ne repart jamais. LOOM / LXR animent sans cesse, d'où pas de souci chez eux. Ici : chaque
      * seconde, le bit bas du bleu de la dernière colonne bascule sur toutes les rangées (invisible) : l'hôte voit
      * toutes les rangées changées et renvoie toute l'image. */
-    if (now - full_ms >= 1000u) { full_ms = now; nonce ^= 1u; first = 1; }
+    if (t_nonce && now - full_ms >= 1000u) { full_ms = now; nonce ^= 1u; first = 1; }   /* (essai U seulement : avec le DMA, l'image tenait 1 s, l'âge du 1er renvoi) */
     /* (01/12) l'image ne dépend que de seg_on : rien de changé, rien à dessiner ni à envoyer (sur la machine,
      * un envoi d'image permanent occupait l'écran, voir own_guest.c og_flush 0.10.3) */
     for (i = 0; i < NSEG + 2 && prev[i] == seg_on[i]; i++) ;
@@ -1138,6 +1138,7 @@ static void tick(void)
                 if (c == 'R' || c == 'r') t_red = 1;
                 if (c == 'N' || c == 'n') t_noscr = 1;
                 if (c == 'A' || c == 'a') { t_alt = 1; fb = fb_data; }
+                if (c == 'U' || c == 'u') t_nonce = 1;
             }
         }
         map_load();

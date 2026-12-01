@@ -1640,3 +1640,5 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   REG_CMD_WRITE de l'EVE (0xFFF = faute du coprocesseur), REG_ID, fw_eve_idle, rangées envoyées par image, durée de
   flush_blocking) ; comparer PO12 et LXR ; essayer aussi un PO12 qui n'envoie l'image qu'une fois (sans renvoi
   chaque seconde) et un qui l'envoie par petites bandes comme LOOM.
+- (19 h 50) Avec `/Guests/dma.on` : l'image de PO12 tient environ 1 s puis noir, soit l'âge du 1er renvoi complet
+  (bit bas de la dernière colonne). Renvoi chaque seconde coupé (sauf essai U) pour voir si l'image tient.
