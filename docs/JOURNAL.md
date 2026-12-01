@@ -1631,3 +1631,12 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   noir (bandes comprises) ; L → noir. Pas de dma.on (envoi bloquant, comme LOOM / LXR qui marchent). Donc l'envoi de
   l'image de PO12 fait décrocher l'écran. Rien d'anormal dans la liste d'affichage au virtuel. Essai suivant : A =
   l'image dans .data (adresse basse 0x81E4B768, comme la correction de la LXR du 30/11).
+- (19 h 45) Essai A (image à 0x81E4B768) : l'image se dessine une fois, très brièvement, puis tout disparaît. Ce n'est
+  donc pas l'adresse. **État** : PO12 tourne (son, pads, fonctions du guide OK sur la machine), écran noir après la
+  1re image. Ce qui est établi : aucune image envoyée (N) → l'écran d'Avrek OS reste bon ; dès que l'image de PO12
+  part (envoi bloquant, flush_blocking), la 1re image s'affiche puis l'écran entier décroche ; LOOM / LXR (même
+  chemin) marchent ; pas de boucle bloquée (t_max 92 ms) ; liste d'affichage normale au virtuel.
+  **Suite (nouvelle séance)** : instrumenter l'hôte sur la machine (diag écrit par Avrek OS : REG_CMD_READ /
+  REG_CMD_WRITE de l'EVE (0xFFF = faute du coprocesseur), REG_ID, fw_eve_idle, rangées envoyées par image, durée de
+  flush_blocking) ; comparer PO12 et LXR ; essayer aussi un PO12 qui n'envoie l'image qu'une fois (sans renvoi
+  chaque seconde) et un qui l'envoie par petites bandes comme LOOM.
