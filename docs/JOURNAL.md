@@ -1670,3 +1670,10 @@ pour la relire. Gommer est remplacé par « retirer la couleur / par défaut » 
   l'image de PO12, et la dalle reste noire. Piste : une image claire plein écran (beige, rouge uni) fait décrocher la
   dalle (alimentation ?), les invités à fond sombre (LOOM, LXR, bandes seules) marchent. Essais : test.txt D (thème
   sombre), M (beige à moitié).
+- (21 h 50) **Cause trouvée, confirmée sur la machine** : avec les couleurs inversées (essai D), l'image de PO12
+  tient. Une image claire sur tout l'écran fait décrocher la dalle du Play+ (l'alimentation ne suit pas ; l'EVE, lui,
+  continue de dessiner normalement : rien ne se voit dans ses registres). PO12 : thème sombre par défaut (test.txt
+  B = beige d'origine, M = atténué).
+- **Règle pour tous les invités** : pas de grandes surfaces claires ; fonds sombres. Tonic (luminosité moyenne de
+  son image au virtuel : 169 / 255, écran « abîmé » sur la machine) a sans doute le même souci : à reprendre avec
+  une palette sombre. Piste pour l'hôte : mesurer la luminosité moyenne de l'image et l'atténuer au-delà d'un seuil.

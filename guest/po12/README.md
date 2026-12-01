@@ -59,3 +59,9 @@ Effets : 1 basse fréquence d'échantillonnage, 2 distorsion, 3 bit crush, 4 del
 7 passe-haut, 8 passe-haut balayé, 9 stutter 4, 10 stutter 3, 11 repeat 8, 12 repeat 6, 13 note shuffle, 14 feedback,
 15 parameter LFO, 16 vibrato. Pas repris : horloge, alarme, pile, synchro, multiplicateur de pas.
 Verrous, effets, re-trig et chaîne : `/Guests/PO12/po12x.bin`.
+
+## Couleurs (01/12)
+
+Le LCD est en couleurs inversées (fond presque noir, segments clairs) : sur la machine, une image claire sur tout
+l'écran (le beige du site) fait décrocher la dalle, l'écran reste noir. `/Guests/PO12/test.txt` contenant `B` remet
+le beige d'origine (pour essayer), `M` un beige atténué.
